@@ -177,17 +177,3 @@ combat:
       reach: 2.95
       turn-rate: 40
       sprint: true
-
-# Đếm BOT vào số người của cả mạng (BungeeCord, NPC chọn server ở sảnh):
-# ghi số BOT lên Redis theo định dạng LeDatClone, plugin LeDatClone phía proxy cộng vào.
-# Chỉ 1 plugin mỗi server được ghi: tắt Redis của LeDatClone-Backend nếu còn chạy trên server này.
-network:
-  enabled: false
-  # redis://:<mật khẩu>@<host>:<port>/<db> (rediss:// nếu Redis dùng TLS)
-  redis-uri: ''
-  # tên server ở proxy (giống server-id của LeDatClone)
-  server-id: genpvp
-  interval-seconds: 2
-  ttl-seconds: 15
-  # gửi cả danh sách tên BOT (proxy dùng cho /glist...)
-  publish-roster: true

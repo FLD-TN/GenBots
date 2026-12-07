@@ -6,7 +6,6 @@ import com.dex.genbots.names.Skins;
 import com.dex.genbots.nav.PathJob;
 import com.dex.genbots.nav.Pathfinder;
 import com.dex.genbots.nav.Routes;
-import com.dex.genbots.network.NetworkPublisher;
 import com.dex.genbots.world.Points;
 import com.dex.gencore.config.Cfg;
 import com.dex.gencore.config.Messages;
@@ -33,7 +32,6 @@ public final class GenBotsPlugin extends JavaPlugin {
     private Pathfinder pathfinder;
     private BotChat chat;
     private BotManager manager;
-    private NetworkPublisher network;
 
     @Override
     public void onEnable() {
@@ -44,7 +42,6 @@ public final class GenBotsPlugin extends JavaPlugin {
         pathfinder = new Pathfinder(points);
         chat = new BotChat(this);
         manager = new BotManager(this);
-        network = new NetworkPublisher(this);
         reload();
         getServer().getPluginManager().registerEvents(new BotListener(this), this);
         GbCommand cmd = new GbCommand(this);
@@ -59,7 +56,6 @@ public final class GenBotsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (network != null) network.stop(true);
         if (manager != null) manager.removeAll();
         if (pathfinder != null) pathfinder.clear();
         GenBotsApi.clear();
@@ -80,7 +76,6 @@ public final class GenBotsPlugin extends JavaPlugin {
         pathfinder.configure(settings.navBudget, new PathJob.Settings(settings.navMaxNodes, settings.navMaxDrop,
                 settings.navMaxGap, settings.parkour, settings.jumpCost));
         chat.load(Cfg.load(this, "chat.yml"));
-        network.load(config);
     }
 
     public Settings settings() {
