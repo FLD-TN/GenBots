@@ -208,6 +208,11 @@ public final class Body {
         Location before = b.getLocation();
         entity.doTick();
         if (!alive || !entity.isAlive() || entity.isRemoved()) return;
+        // what a client confirms after a teleport to another world (accept teleport) and once it has drawn the world
+        // (player loaded): until then the server keeps the player invulnerable. A bot sends neither: confirm here,
+        // or a bot that changed worlds (warp warzone) could never be hurt again.
+        if (entity.isChangingDimension()) entity.hasChangedDimension();
+        if (!listener.hasClientLoaded()) listener.markLoaded();
         // no ground loaded under / ahead of it yet (just joined, teleported): wait like a client on the
         // loading screen instead of falling through
         if (!loaded(entity.getX(), entity.getZ()) || !loaded(entity.getX() + entity.getDeltaMovement().x * 4,
