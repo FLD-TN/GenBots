@@ -3,7 +3,8 @@
 # Câu bắt đầu bằng "/" là lệnh BOT gõ.
 # Biến: %player% (người liên quan), %killer% (người giết BOT), %world%, %event% (tên sự kiện của /gb chatevent).
 
-enabled: true
+# Tạm tắt (chủ server 07/12): true để BOT chat lại.
+enabled: false
 # Mỗi BOT nói tối đa 1 câu mỗi X giây.
 per-bot-cooldown-seconds: 120
 # Cả server: BOT nói tối đa X câu mỗi phút.

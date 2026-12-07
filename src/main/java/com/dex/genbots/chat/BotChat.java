@@ -54,7 +54,7 @@ public final class BotChat {
 
     public void load(Cfg c) {
         cfg = c;
-        enabled = c.bool("enabled", true);
+        enabled = c.bool("enabled", false);
         perBotCooldown = c.integer("per-bot-cooldown-seconds", 120);
         maxPerMinute = c.integer("max-per-minute", 4);
         List<String> t = c.list("typing-delay-seconds");

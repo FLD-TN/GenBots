@@ -60,7 +60,7 @@ worlds:
   Outpost2:
     weight: 70
     spawn: '97.5 88 -46.5'
-    combat: passive
+    combat: active
     behaviour:
       farm: 60
       wander: 30
