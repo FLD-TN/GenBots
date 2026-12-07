@@ -85,15 +85,30 @@ final class BotListener implements Listener {
         return null;
     }
 
-    /** Bots die like players (kill feed, kill / death, EXP / Level of the killer) but drop nothing. */
+    /**
+     * Bots die like players (kill feed, kill / death, EXP / Level of the killer). Owner 08/12: killed by a real player
+     * a bot drops its items like a player; killed by another bot (or anything else) it drops nothing. GenItems gives
+     * the bot its gear again when it respawns.
+     */
     @EventHandler(priority = EventPriority.HIGH)
     public void onDeath(PlayerDeathEvent e) {
         Player dead = e.getPlayer();
         Player killer = dead.getKiller();
         Bot bot = plugin.manager().bot(dead.getUniqueId());
         if (bot != null) {
-            e.setKeepInventory(true);
-            e.getDrops().clear();
+            boolean byPlayer = killer != null && killer != dead && !GenBotsApi.isBot(killer);
+            if (byPlayer) {
+                e.setKeepInventory(false);
+                // the keepInventory gamerule leaves the drop list empty: fill it from the inventory
+                if (e.getDrops().isEmpty()) {
+                    for (org.bukkit.inventory.ItemStack it : dead.getInventory().getContents()) {
+                        if (it != null && !it.getType().isAir()) e.getDrops().add(it.clone());
+                    }
+                }
+            } else {
+                e.setKeepInventory(true);
+                e.getDrops().clear();
+            }
             e.setKeepLevel(true);
             e.setDroppedExp(0);
             if (bot.brain() != null) bot.brain().onDeath();
