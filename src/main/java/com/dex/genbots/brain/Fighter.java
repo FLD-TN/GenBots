@@ -311,6 +311,12 @@ public final class Fighter {
         if (t.getGameMode() != GameMode.SURVIVAL && t.getGameMode() != GameMode.ADVENTURE) return false;
         if (!me.canSee(t) || t.isInvulnerable()) return false;
         if (plugin.combatMode(t.getLocation()) == Settings.CombatMode.OFF) return false;
+        // GenCombat's rules (spawn safe zone, no-PvP regions, peace, /pvp off, newbie): no use chasing who can't be hit
+        try {
+            if (!com.dex.gencore.api.GenMenuApi.pvpAllowed(me, t)) return false;
+        } catch (Throwable ignored) {
+            // GenCore without this API: fight as before
+        }
         return t.getLocation().distanceSquared(me.getLocation()) <= (double) cfg().chaseRadius * cfg().chaseRadius;
     }
 

@@ -213,6 +213,10 @@ public final class Brain {
         if (stateTicks < until) return;
         if (maybeSwitchWorld(p)) return;
         Settings.WorldRule rule = cfg().rule(p.getWorld().getName());
+        if (inSafeSpot(p)) {
+            leaveSafeSpot(p, rule);
+            return;
+        }
         Settings.Behaviour b = rule == null ? Settings.Behaviour.AFK : rule.pick(r);
         switch (b) {
             case FARM -> {
@@ -251,9 +255,11 @@ public final class Brain {
             radius = Math.min(radius, 6);
         } else {
             Location spawn = plugin.spawnOf(p.getWorld());
-            // around the world's spawn when near it (Main), else around where it is
-            center = spawn != null && spawn.distanceSquared(p.getLocation()) < (double) radius * radius * 4 ? spawn
-                    : p.getLocation();
+            // around the world's spawn when near it (Main), else around where it is; where bots fight, never
+            // around the spawn (a no-PvP area: the bots would stay where nobody can hit them)
+            boolean fights = plugin.combatMode(p.getLocation()) != Settings.CombatMode.OFF;
+            center = !fights && spawn != null && spawn.distanceSquared(p.getLocation()) < (double) radius * radius * 4
+                    ? spawn : p.getLocation();
         }
         Location to = plugin.pathfinder().randomSpot(center, radius, r);
         if (to == null) {
@@ -263,6 +269,44 @@ public final class Brain {
         set(State.WANDER, 0);
         destPoint = null;
         goTo(to, 1.2, null, () -> set(State.AFK, 40 + r.nextInt(200)));
+    }
+
+    /**
+     * Standing where nobody may fight (GenCombat: spawn safe zone such as outpost_spawn, a no-PvP region) in a world
+     * where bots fight: they walk out, like players leaving spawn for the arena.
+     */
+    private boolean inSafeSpot(Player p) {
+        if (plugin.combatMode(p.getLocation()) == Settings.CombatMode.OFF) return false;
+        try {
+            return !com.dex.gencore.api.GenMenuApi.pvpAllowed(p, p);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Walks away from the world's spawn: the farthest of a few reachable spots around. */
+    private void leaveSafeSpot(Player p, Settings.WorldRule rule) {
+        int radius = Math.max(20, (rule == null ? 16 : rule.wanderRadius()) * 2);
+        Location spawn = plugin.spawnOf(p.getWorld());
+        Location from = spawn != null ? spawn : p.getLocation();
+        Location best = null;
+        double bestD = -1;
+        for (int i = 0; i < 6; i++) {
+            Location c = plugin.pathfinder().randomSpot(p.getLocation(), radius, r);
+            if (c == null) continue;
+            double d = c.distanceSquared(from);
+            if (d > bestD) {
+                bestD = d;
+                best = c;
+            }
+        }
+        if (best == null) {
+            wander(p, rule);
+            return;
+        }
+        set(State.WANDER, 0);
+        destPoint = null;
+        goTo(best, 1.5, null, () -> set(State.IDLE, 10 + r.nextInt(30)));
     }
 
     /** Nowhere to go from here (no way down from a platform): to the bot spawn of the world, when one is set. */
