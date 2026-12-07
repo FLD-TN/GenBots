@@ -58,6 +58,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (manager != null) manager.removeAll();
+        if (chat != null) chat.ai().stop();
         if (pathfinder != null) pathfinder.clear();
         GenBotsApi.clear();
     }

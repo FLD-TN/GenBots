@@ -16,7 +16,7 @@ import org.bukkit.entity.Player;
 final class GbCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of("on", "off", "setcount", "kick", "list", "tp", "info", "point",
-            "zone", "route", "combat", "chatevent", "reload");
+            "zone", "route", "combat", "chatevent", "chat", "reload");
 
     private final GenBotsPlugin plugin;
     private final java.util.Map<java.util.UUID, int[][]> zoneSel = new java.util.HashMap<>();
@@ -152,6 +152,17 @@ final class GbCommand implements TabExecutor {
                 String name = a.length >= 3 ? String.join(" ", java.util.Arrays.copyOfRange(a, 2, a.length)) : "";
                 int n = plugin.chat().event(a[1], name);
                 msg(s, "chatevent", "count", n);
+            }
+            case "chat" -> {
+                if (a.length < 2 || !a[1].equalsIgnoreCase("refresh")) {
+                    msg(s, "usage", "usage", "/gb chat refresh");
+                    return true;
+                }
+                if (!plugin.chat().ai().refreshNow()) {
+                    msg(s, "ai-off");
+                    return true;
+                }
+                msg(s, "ai-refresh");
             }
             case "reload" -> {
                 plugin.reload();

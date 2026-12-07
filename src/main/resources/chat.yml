@@ -56,6 +56,26 @@ abbreviations:
 # Người chơi nói các từ này (chào) thì có BOT chào lại.
 greet-words: [hi, hello, helo, alo, 'chào', 'xin chào', chao, 'chào mọi người', hii, yo]
 
+
+# Câu chat do Gemini viết sẵn theo từng tình huống (vào, thoát, chết, giết, chào, nhắc tên, sự kiện...).
+# Gemini KHÔNG đọc tin nhắn của người chơi và không trả lời trực tiếp: nó chỉ viết sẵn nhiều câu, BOT chọn câu
+# chưa nói gần đây. Lưu ở data/ai-lines.yml nên mở lại server vẫn dùng được. Chỉ đặt api-key ở file trên server.
+ai:
+  enabled: false
+  api-key: ''
+  model: gemini-2.5-flash
+  # tỉ lệ câu lấy từ AI (còn lại lấy từ "lines" bên dưới)
+  share: 0.85
+  # bao lâu tạo thêm câu mới (phút)
+  refresh-minutes: 60
+  lines-per-batch: 30
+  # số câu giữ lại tối đa mỗi nhóm
+  max-pool: 150
+  # thêm yêu cầu văn phong cho Gemini (để trống = mặc định: teencode, ngắn, kiểu chat game Việt)
+  style: ''
+  # câu có các từ này bị bỏ
+  blocked-words: []
+
 lines:
   join:
     - 'hi mọi người'

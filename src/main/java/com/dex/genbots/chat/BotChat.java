@@ -47,14 +47,33 @@ public final class BotChat {
     private double suffix;
     private final Map<UUID, Long> lastSaid = new HashMap<>();
     private final Deque<Long> sentTimes = new ArrayDeque<>();
+    private final Map<String, Deque<String>> recent = new HashMap<>();
+    private final AiLines ai;
 
     public BotChat(GenBotsPlugin plugin) {
         this.plugin = plugin;
+        this.ai = new AiLines(plugin);
+    }
+
+    public AiLines ai() {
+        return ai;
+    }
+
+    /** A line of {@code group} not said lately: from the AI pool ({@code ai.share}) or chat.yml. Null: none. */
+    private String[] pick(String group) {
+        List<String> own = lines.getOrDefault(group, List.of());
+        List<String> gen = ai.pool(group);
+        boolean fromAi = !gen.isEmpty() && (own.isEmpty() || r.nextDouble() < ai.share());
+        List<String> from = fromAi ? gen : own;
+        if (from.isEmpty()) return null;
+        String line = AiLines.pickFresh(from, recent.computeIfAbsent(group, k -> new ArrayDeque<>()), r);
+        return new String[] {line, fromAi ? "ai" : ""};
     }
 
     public void load(Cfg c) {
         cfg = c;
         enabled = c.bool("enabled", false);
+        ai.load(c);
         perBotCooldown = c.integer("per-bot-cooldown-seconds", 120);
         maxPerMinute = c.integer("max-per-minute", 4);
         List<String> t = c.list("typing-delay-seconds");
@@ -100,8 +119,7 @@ public final class BotChat {
     /** Says a line of {@code group} now-ish if the limits allow it. */
     public boolean say(Bot bot, String group, Object... placeholders) {
         if (!enabled) return false;
-        List<String> l = lines.get(group);
-        if (l == null || l.isEmpty()) return false;
+        if (lines.getOrDefault(group, List.of()).isEmpty() && ai.pool(group).isEmpty()) return false;
         long now = System.currentTimeMillis();
         Long last = lastSaid.get(bot.uuid());
         if (last != null && now - last < perBotCooldown * 1000L) return false;
@@ -109,12 +127,14 @@ public final class BotChat {
         if (sentTimes.size() >= maxPerMinute) return false;
         lastSaid.put(bot.uuid(), now);
         sentTimes.addLast(now);
-        String line = l.get(r.nextInt(l.size()));
+        String[] picked = pick(group);
+        if (picked == null) return false;
+        String line = picked[0];
         for (int i = 0; i + 1 < placeholders.length; i += 2) {
             line = line.replace(String.valueOf(placeholders[i]), String.valueOf(placeholders[i + 1]));
         }
         line = line.replace("%world%", bot.player().getWorld().getName());
-        String text = style(line);
+        String text = picked[1].isEmpty() ? style(line) : light(line);
         int delay = (typeMin + r.nextInt(typeMax - typeMin + 1)) * 20 + Math.min(80, text.length() * 2);
         UUID id = bot.uuid();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -129,9 +149,10 @@ public final class BotChat {
     /** A private message reply: {@code /msg <to> <line>}, same limits. */
     public void reply(Bot bot, String to) {
         if (!enabled || r.nextDouble() >= chance("pm")) return;
-        List<String> l = lines.get("pm");
-        if (l == null || l.isEmpty()) return;
-        String line = style(l.get(r.nextInt(l.size())).replace("%player%", to));
+        String[] picked = pick("pm");
+        if (picked == null) return;
+        String raw = picked[0].replace("%player%", to);
+        String line = picked[1].isEmpty() ? style(raw) : light(raw);
         // private: not counted in the server-wide limit, only the bot's own cooldown (halved)
         long now = System.currentTimeMillis();
         Long last = lastSaid.get(bot.uuid());
@@ -204,6 +225,14 @@ public final class BotChat {
         if (r.nextDouble() < lower) s = s.toLowerCase(Locale.ROOT);
         if (r.nextDouble() < typo && s.length() > 4) s = typo(s);
         if (r.nextDouble() < suffix && !suffixes.isEmpty()) s = s + " " + suffixes.get(r.nextInt(suffixes.size()));
+        return s;
+    }
+
+    /** AI lines are already written like game chat: only a rare typo or tail. */
+    private String light(String line) {
+        String s = line;
+        if (r.nextDouble() < typo / 2 && s.length() > 4) s = typo(s);
+        if (r.nextDouble() < suffix / 3 && !suffixes.isEmpty()) s = s + " " + suffixes.get(r.nextInt(suffixes.size()));
         return s;
     }
 
