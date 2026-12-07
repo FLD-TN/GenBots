@@ -40,7 +40,18 @@ final class FakeListener extends ServerGamePacketListenerImpl {
 
     @Override
     public void disconnect(DisconnectionDetails details) {
-        onKick.accept(reason(details) + " (" + Body.caller() + ")");
+        String why = reason(details);
+        if (ignored(why)) return;
+        onKick.accept(why + " (" + Body.caller() + ")");
+    }
+
+    /**
+     * Kicks that only mean "this is not a real client": PacketEvents (its own plugin, GrimAC's and ZNPCsPlus' copies)
+     * kicks a player it could not hook into; a bot has no client to hook into (ProtocolLib wraps its channel, so
+     * PacketEvents does not see it as a fake one). Such plugins just leave the bot alone.
+     */
+    private static boolean ignored(String reason) {
+        return reason != null && reason.contains("PacketEvents failed to inject");
     }
 
     @Override
