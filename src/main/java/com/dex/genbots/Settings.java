@@ -97,6 +97,11 @@ public final class Settings {
     public final int chaseRadius;
     public final int forgetSeconds;
     public final boolean fightBots;
+    public final double aggression;
+    public final Range restSeconds;
+    public final int maxBotsPerPlayer;
+    public final double botTargetWeight;
+    public final double skill;
     public final List<Persona> personas = new ArrayList<>();
 
     public Settings(Cfg c) {
@@ -152,11 +157,17 @@ public final class Settings {
         activeRadius = c.integer("combat.active-radius", 10);
         chaseRadius = c.integer("combat.chase-radius", 24);
         forgetSeconds = c.integer("combat.forget-seconds", 12);
-        fightBots = c.bool("combat.fight-bots", false);
+        // owner 07/12: bots brawl among themselves too (the old key fight-bots is no longer read)
+        fightBots = c.bool("combat.bot-vs-bot", true);
+        aggression = Math.max(0, Math.min(1, c.num("combat.aggression", 0.35)));
+        restSeconds = Range.of(c, "combat.rest-seconds", 5, 20);
+        maxBotsPerPlayer = Math.max(0, c.integer("combat.max-bots-per-player", 2));
+        botTargetWeight = Math.max(0, c.num("combat.bot-target-weight", 1.5));
+        skill = Math.max(0.2, Math.min(1.5, c.num("combat.skill", 0.7)));
         for (String id : c.keys("combat.personas")) {
-            personas.add(Persona.of(id, c.section("combat.personas." + id)));
+            personas.add(Persona.of(id, c.section("combat.personas." + id), skill));
         }
-        if (personas.isEmpty()) personas.add(Persona.of("average", Cfg.of("")));
+        if (personas.isEmpty()) personas.add(Persona.of("average", Cfg.of(""), skill));
     }
 
     public static CombatMode mode(String s) {

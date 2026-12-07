@@ -127,8 +127,18 @@ combat:
   chase-radius: 24
   # Bao lâu không ai đánh nhau thì thôi (giây).
   forget-seconds: 12
-  # BOT có đánh BOT khác không.
-  fight-bots: false
+  # BOT đánh cả BOT khác (giao tranh náo nhiệt), không chỉ người chơi.
+  bot-vs-bot: true
+  # active: mỗi lần nhìn quanh (1-2.5 giây), tỉ lệ BOT kiếm chuyện đánh nhau (0-1).
+  aggression: 0.35
+  # Đánh xong nghỉ bao lâu mới kiếm trận mới (giây).
+  rest-seconds: [5, 20]
+  # Tối đa bao nhiêu BOT tự lao vào cùng 1 người chơi (BOT bị đánh thì vẫn đánh trả).
+  max-bots-per-player: 2
+  # Độ ưu tiên chọn BOT làm mục tiêu so với người chơi (1 = như nhau, lớn hơn = BOT đánh nhau nhiều hơn).
+  bot-target-weight: 1.5
+  # Độ giỏi chung của mọi BOT (1 = đúng như personas bên dưới; 0.7 = chậm hơn, lệch tâm hơn, hụt nhiều hơn).
+  skill: 0.7
   # Kiểu chơi, mỗi BOT một kiểu cố định (theo tỉ lệ weight).
   # reaction-ticks: bao lâu mới phản ứng; aim-error: lệch tâm (độ); miss-chance: đánh hụt;
   # cooldown: đánh khi thanh hồi đòn đầy từ..đến; crit-chance: nhảy chém; strafe: đổi hướng đi vòng;

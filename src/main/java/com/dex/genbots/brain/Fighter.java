@@ -23,7 +23,11 @@ import org.bukkit.util.Vector;
  * its persona), runs at it, circles it, waits for the hit to charge (1.9+ cooldown), jumps for crits, lets go of
  * sprint after a hit (w-tap), misses now and then, eats a golden apple or runs away when low.
  * <p>
- * Passive: only fights who hit it. Active: also picks the nearest player around. Never where the mode is off.
+ * Passive: only fights who hit it. Active: now and then ({@code combat.aggression}) picks someone around, bots and
+ * players alike (bots brawl among themselves), the nearer the likelier; at most {@code combat.max-bots-per-player}
+ * bots go after the same real player on their own; after a fight it rests a while before looking for another.
+ * Between hits it sometimes steps back or hesitates, like a person (more so with a low {@code combat.skill}).
+ * Never where the mode is off.
  */
 public final class Fighter {
 
@@ -46,6 +50,9 @@ public final class Fighter {
     private float aimNoiseYaw;
     private float aimNoisePitch;
     private int scanCooldown;
+    private long restUntil;
+    private int backoff;
+    private int hesitate;
 
     Fighter(GenBotsPlugin plugin, Bot bot, Brain brain) {
         this.plugin = plugin;
@@ -68,7 +75,17 @@ public final class Fighter {
         return System.currentTimeMillis() - lastFight < seconds * 1000L;
     }
 
+    public UUID targetId() {
+        return active ? target : null;
+    }
+
     void stop() {
+        if (active) {
+            Settings.Range rest = cfg().restSeconds;
+            restUntil = System.currentTimeMillis() + rest.roll(r) * 1000L;
+        }
+        backoff = 0;
+        hesitate = 0;
         active = false;
         target = null;
         eating = 0;
@@ -118,9 +135,11 @@ public final class Fighter {
         Player me = bot.player();
         Settings.CombatMode mode = plugin.combatMode(me.getLocation());
         if (!active && mode == Settings.CombatMode.ACTIVE && --scanCooldown <= 0) {
-            scanCooldown = 10 + r.nextInt(10);
-            Player near = nearestTarget(me, cfg().activeRadius);
-            if (near != null) engage(near);
+            scanCooldown = 20 + r.nextInt(30);
+            if (System.currentTimeMillis() >= restUntil && r.nextDouble() < cfg().aggression) {
+                Player pick = pickTarget(me, cfg().activeRadius);
+                if (pick != null) engage(pick);
+            }
         }
         if (!active) return false;
         Player t = target == null ? null : Bukkit.getPlayer(target);
@@ -137,7 +156,9 @@ public final class Fighter {
         Location tl = t.getLocation();
         double dx = tl.getX() - eye.getX(), dz = tl.getZ() - eye.getZ();
         double dist = Math.sqrt(dx * dx + dz * dz);
-        if (mode == Settings.CombatMode.ACTIVE && dist < cfg().activeRadius) lastAggro = System.currentTimeMillis();
+        if (mode == Settings.CombatMode.ACTIVE && dist < cfg().activeRadius && recentlyFought(6)) {
+            lastAggro = System.currentTimeMillis();
+        }
 
         // low: eat if it can, else maybe run
         double hp = me.getHealth();
@@ -179,6 +200,16 @@ public final class Fighter {
         }
 
         boolean ground = bot.body().onGround();
+        // stepping back for a moment after a hit (spacing, like a person catching their breath)
+        if (backoff > 0) {
+            backoff--;
+            in.forward = -0.7f;
+            in.strafe = strafeDir * 0.6f;
+            if (ground && bot.body().horizontalCollision()) in.jump = true;
+            aim(in, eye, t, pe, false);
+            return true;
+        }
+        if (hesitate > 0) hesitate--;
         // moving: close in, then circle
         if (dist > 3.4) {
             in.forward = 1f;
@@ -214,7 +245,7 @@ public final class Fighter {
             }
             return true;
         }
-        if (inReach && looking && charge >= wantCharge && me.hasLineOfSight(t)) {
+        if (inReach && looking && charge >= wantCharge && hesitate <= 0 && me.hasLineOfSight(t)) {
             if (ground && r.nextDouble() < pe.critChance() && !bot.body().inWater()) {
                 critJump = true;
                 in.jump = true;
@@ -238,6 +269,9 @@ public final class Fighter {
         }
         wantCharge = rollCharge();
         if (r.nextDouble() < pe.wtap()) wtap = 2 + r.nextInt(2);
+        double lazy = Math.max(0, 1.2 - cfg().skill);
+        if (r.nextDouble() < 0.12 + lazy * 0.35) backoff = 6 + r.nextInt(12);
+        else if (r.nextDouble() < 0.25 + lazy * 0.4) hesitate = 2 + r.nextInt(4 + (int) (lazy * 10));
         aimNoiseYaw = (r.nextFloat() - 0.5f) * 2f * pe.aimError();
         aimNoisePitch = (r.nextFloat() - 0.5f) * pe.aimError();
     }
@@ -280,20 +314,42 @@ public final class Fighter {
         return t.getLocation().distanceSquared(me.getLocation()) <= (double) cfg().chaseRadius * cfg().chaseRadius;
     }
 
-    private Player nearestTarget(Player me, int radius) {
-        Player best = null;
-        double bd = (double) radius * radius;
+    /** Someone to pick a fight with: bots and players, weighted by kind and nearness. */
+    private Player pickTarget(Player me, int radius) {
+        double max = (double) radius * radius;
+        java.util.List<Player> cands = new java.util.ArrayList<>();
+        java.util.List<Double> weights = new java.util.ArrayList<>();
+        double total = 0;
         for (Player o : me.getWorld().getPlayers()) {
             if (o == me) continue;
-            if (!cfg().fightBots && GenBotsApi.isBot(o.getUniqueId())) continue;
-            if (!valid(me, o)) continue;
+            boolean isBot = GenBotsApi.isBot(o.getUniqueId());
+            if (isBot && !cfg().fightBots) continue;
             double d = o.getLocation().distanceSquared(me.getLocation());
-            if (d < bd) {
-                bd = d;
-                best = o;
-            }
+            if (d > max || !valid(me, o)) continue;
+            if (!isBot && botsOn(o.getUniqueId()) >= cfg().maxBotsPerPlayer) continue;
+            double w = (isBot ? cfg().botTargetWeight : 1.0) / (1.0 + Math.sqrt(d) / 4.0);
+            if (w <= 0) continue;
+            cands.add(o);
+            weights.add(w);
+            total += w;
         }
-        return best;
+        if (cands.isEmpty()) return null;
+        double roll = r.nextDouble() * total;
+        for (int i = 0; i < cands.size(); i++) {
+            roll -= weights.get(i);
+            if (roll <= 0) return cands.get(i);
+        }
+        return cands.get(cands.size() - 1);
+    }
+
+    /** Bots (other than this one) fighting this player now. */
+    private int botsOn(UUID player) {
+        int n = 0;
+        for (Bot b : plugin.manager().bots()) {
+            if (b == bot || b.brain() == null) continue;
+            if (player.equals(b.brain().fighter().targetId())) n++;
+        }
+        return n;
     }
 
     private static int bestWeapon(PlayerInventory inv) {

@@ -24,7 +24,11 @@ public record Persona(String id, int weight, int reactionMin, int reactionMax, f
         double cooldownMin, double cooldownMax, double critChance, double strafe, double wtap, double fleeHealth,
         double fleeChance, double reach, float turnRate, boolean sprint) {
 
-    public static Persona of(String id, Cfg c) {
+    /**
+     * {@code skill} (combat.skill, 1 = as written): below 1 the bot reacts later, aims worse, misses more, crits and
+     * w-taps less, reaches a bit shorter and turns slower.
+     */
+    public static Persona of(String id, Cfg c, double skill) {
         if (c == null) c = Cfg.of("");
         java.util.List<String> react = c.list("reaction-ticks");
         int rMin = 6, rMax = 10;
@@ -46,9 +50,15 @@ public record Persona(String id, int weight, int reactionMin, int reactionMax, f
                 // defaults
             }
         }
-        return new Persona(id, Math.max(0, c.integer("weight", 1)), Math.min(rMin, rMax), Math.max(rMin, rMax),
-                (float) c.num("aim-error", 5), c.num("miss-chance", 0.12), Math.min(cMin, cMax), Math.max(cMin, cMax),
-                c.num("crit-chance", 0.3), c.num("strafe", 0.4), c.num("w-tap", 0.3), c.num("flee-health", 6),
-                c.num("flee-chance", 0.3), c.num("reach", 2.9), (float) c.num("turn-rate", 30), c.bool("sprint", true));
+        double k = skill <= 0 ? 1 : skill;
+        int reactMin = (int) Math.round(Math.min(rMin, rMax) / k);
+        int reactMax = (int) Math.round(Math.max(rMin, rMax) / k);
+        double miss = Math.max(0, Math.min(0.8, c.num("miss-chance", 0.12) + (1 - k) * 0.3));
+        double reach = Math.max(2.2, Math.min(3.0, 2.4 + (c.num("reach", 2.9) - 2.4) * k));
+        return new Persona(id, Math.max(0, c.integer("weight", 1)), reactMin, Math.max(reactMin, reactMax),
+                (float) (c.num("aim-error", 5) / k), miss, Math.min(cMin, cMax), Math.max(cMin, cMax),
+                Math.min(1, c.num("crit-chance", 0.3) * k), c.num("strafe", 0.4), Math.min(1, c.num("w-tap", 0.3) * k),
+                c.num("flee-health", 6), c.num("flee-chance", 0.3), reach, (float) (c.num("turn-rate", 30) * k),
+                c.bool("sprint", true));
     }
 }
