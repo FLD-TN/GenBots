@@ -1,0 +1,63 @@
+# GenBots - cách sinh tên BOT. Tên sinh một lần, lưu ở data/names.yml (BOT giữ tên của nó).
+# Tên không bao giờ trùng người chơi đã vào server (usercache, playerdata) và các file trong avoid-files.
+
+# Số tên trong bộ (BOT online tối đa = số này).
+pool-size: 300
+min-length: 4
+max-length: 14
+
+# Các file tên cần tránh (tính từ thư mục plugins): .txt = mỗi dòng 1 tên, .yml = các dòng "name: X".
+avoid-files:
+  - genpvp_usernames.txt
+  - LeDatClone-Backend/profiles.yml
+  - LeDatClone-Backend/config/profiles.yml
+
+# Tên chứa các phần này bị bỏ (không giống staff / không lộ BOT).
+banned-parts: [admin, owner, staff, helper, mod, bot, npc, hack, server, genpvp, minerua, console, xxx, sex, fuck, buoi]
+
+# Mẫu tên: "trọng-số mẫu". {vn} từ tiếng Việt, {game} từ game, {en} từ tiếng Anh,
+# {num1} 1 số, {num2} 2 số, {num3} 3 số, {num4} 4 số, {year} năm sinh, {yy} 2 số cuối năm sinh, {x} x / X.
+patterns:
+  - '14 {vn}{num2}'
+  - '10 {vn}{vn}'
+  - '8 {vn}{vn}{num2}'
+  - '8 {vn}_{vn}'
+  - '7 {vn}{year}'
+  - '6 {vn}{yy}'
+  - '6 {game}{vn}'
+  - '6 {vn}{game}'
+  - '5 {game}{num3}'
+  - '5 {en}{vn}'
+  - '4 {vn}_{num2}'
+  - '4 {game}_{vn}'
+  - '4 {en}{num2}'
+  - '3 {vn}{num4}'
+  - '3 {en}_{game}'
+  - '3 {vn}{vn}{yy}'
+  - '2 {x}{game}{x}'
+  - '2 {game}{yy}'
+  - '2 {en}{en}'
+  - '1 {vn}{num1}'
+
+words:
+  vn: [meo, bo, ty, khoa, tun, bin, bi, bong, na, xu, gau, heo, cun, ca, tep, tom, cua, bap, khoai, sua, mit, xoai,
+       chuoi, dau, nam, minh, huy, duy, long, phong, tuan, hieu, dung, hung, vu, quan, thanh, trung, khang, bao,
+       an, kiet, lam, nhat, tien, vinh, son, hai, phuc, loc, tai, dat, kha, nguyen, tran, le, pham, hoang, vo, dang,
+       bui, do, ho, ngo, duong, ly, cute, dz, pro, vip, ngau, lanh, buon, vui, ngoc, hoa, lan, mai, thu, trang, linh,
+       vy, nhi, my, han, yen, tram, chi, giang, ngan, uyen, nhung, tho, lu, bay, ba, tu, sau, nhoc, be, anh, em,
+       ku, nhox, kun, chan, kenzo, tit, zin, ken, sumo, bum, ben, tin, ti, teo, ngu, lua, gio, may, mua, nang, trai,
+       sao, trang, rong, ho, ga, vit, chim, ngua, khi, rua, ech, sau, meomeo, ngocanh, thanhhuy, minhkhoa]
+  game: [pro, gamer, sniper, shadow, kid, ninja, king, god, boss, killer, hunter, ghost, dragon, wolf, tiger, fire,
+         ice, dark, light, storm, legend, master, noob, toxic, sad, zombie, demon, angel, sword, blade, nightmare,
+         venom, slayer, warrior, knight, rider, pvp, craft, block, miner, builder, flash, ace, rush, alpha, omega,
+         titan, viper, cobra, phoenix, reaper, sky, star, moon, sun, frost, blaze, ender, creeper]
+  en: [lazy, happy, crazy, cool, lucky, silent, tiny, big, mini, little, sweet, lonely, angry, sleepy, funny, real,
+       just, only, mr, its, iam, the, not, yes, max, red, blue, black, white, pink, gold, neo, zen, nova, luna]
+
+chance:
+  # Thay 1 chữ bằng số (a -> 4, e -> 3, o -> 0, i -> 1).
+  leet: 0.06
+  # Viết hoa chữ đầu / viết hoa đầu mỗi từ / viết hoa hết.
+  capital-first: 0.3
+  camel-case: 0.15
+  all-caps: 0.02

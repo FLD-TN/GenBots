@@ -1,0 +1,22 @@
+name: GenBots
+version: '${version}'
+main: com.dex.genbots.GenBotsPlugin
+api-version: '1.21'
+author: Dex
+description: GenPvP player bots - join like players, walk, parkour, farm, change worlds, fight, chat from fixed lines
+depend: [GenCore]
+softdepend: [LuckPerms, Essentials, TAB, UnlimitedNameTags, GenItems, GenCombat, GenLevel, GenClans, GenEvents, GenPlayTime, LeDatClone-Backend]
+
+commands:
+  genbots:
+    description: Quản lý BOT
+    usage: /gb help
+    aliases: [gb]
+
+permissions:
+  genbots.admin:
+    description: Mọi lệnh /gb
+    default: op
+  genbots.bot:
+    description: Đánh dấu BOT của GenBots (chỉ BOT có, plugin khác dùng để bỏ qua BOT)
+    default: false

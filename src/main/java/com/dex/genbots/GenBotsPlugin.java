@@ -1,0 +1,149 @@
+package com.dex.genbots;
+
+import com.dex.genbots.chat.BotChat;
+import com.dex.genbots.names.NamePool;
+import com.dex.genbots.names.Skins;
+import com.dex.genbots.nav.PathJob;
+import com.dex.genbots.nav.Pathfinder;
+import com.dex.genbots.nav.Routes;
+import com.dex.genbots.world.Points;
+import com.dex.gencore.config.Cfg;
+import com.dex.gencore.config.Messages;
+import java.io.File;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * GenBots: player bots for GenPvP. They join like players (TAB, online count, join / quit), walk, parkour to farm
+ * points, change worlds, fight, chat from fixed lines. Spec: GENBOTS_SPEC.md.
+ */
+public final class GenBotsPlugin extends JavaPlugin {
+
+    private Settings settings;
+    private Messages messages;
+    private BotState state;
+    private NamePool names;
+    private final Skins skins = new Skins();
+    private Points points;
+    private Routes routes;
+    private Pathfinder pathfinder;
+    private BotChat chat;
+    private BotManager manager;
+
+    @Override
+    public void onEnable() {
+        state = new BotState(getDataFolder(), getLogger());
+        names = new NamePool(getDataFolder(), getLogger());
+        points = new Points(getDataFolder(), getLogger());
+        routes = new Routes(getDataFolder(), getLogger());
+        pathfinder = new Pathfinder(points);
+        chat = new BotChat(this);
+        manager = new BotManager(this);
+        reload();
+        getServer().getPluginManager().registerEvents(new BotListener(this), this);
+        GbCommand cmd = new GbCommand(this);
+        PluginCommand pc = getCommand("genbots");
+        if (pc != null) {
+            pc.setExecutor(cmd);
+            pc.setTabCompleter(cmd);
+        }
+        Bukkit.getScheduler().runTaskTimer(this, manager::tick, 1L, 1L);
+        getLogger().info("GenBots on: " + (state.enabled() ? "bots on" : "bots off") + ", count " + state.count());
+    }
+
+    @Override
+    public void onDisable() {
+        if (manager != null) manager.removeAll();
+        if (pathfinder != null) pathfinder.clear();
+        GenBotsApi.clear();
+    }
+
+    /** Reads every file again (bots online stay). */
+    public void reload() {
+        Cfg config = Cfg.load(this, "config.yml");
+        settings = new Settings(config);
+        messages = new Messages(Cfg.load(this, "messages.yml"));
+        state.load(config.bool("default-enabled", false), config.integer("default-count", 10));
+        File root = getServer().getWorldContainer();
+        File pluginsDir = getDataFolder().getParentFile();
+        names.load(Cfg.load(this, "names.yml"), pluginsDir, root);
+        skins.load(getDataFolder(), pluginsDir, config.str("skins.import-from", "LeDatClone-Backend/profiles.yml"), getLogger());
+        points.load();
+        routes.load();
+        pathfinder.configure(settings.navBudget, new PathJob.Settings(settings.navMaxNodes, settings.navMaxDrop,
+                settings.navMaxGap, settings.parkour, settings.jumpCost));
+        chat.load(Cfg.load(this, "chat.yml"));
+    }
+
+    public Settings settings() {
+        return settings;
+    }
+
+    public Messages messages() {
+        return messages;
+    }
+
+    public BotState state() {
+        return state;
+    }
+
+    public NamePool names() {
+        return names;
+    }
+
+    public Skins skins() {
+        return skins;
+    }
+
+    public Points points() {
+        return points;
+    }
+
+    public Routes routes() {
+        return routes;
+    }
+
+    public Pathfinder pathfinder() {
+        return pathfinder;
+    }
+
+    public BotChat chat() {
+        return chat;
+    }
+
+    public BotManager manager() {
+        return manager;
+    }
+
+    /** Off / passive / active where this spot is: safe zones are off, then {@code /gb combat}, then config.yml. */
+    public Settings.CombatMode combatMode(Location at) {
+        if (at.getWorld() == null) return Settings.CombatMode.OFF;
+        String w = at.getWorld().getName();
+        if (points.in(Points.ZoneKind.SAFE, w, at.getX(), at.getY(), at.getZ())) return Settings.CombatMode.OFF;
+        Settings.CombatMode o = state.combat(w);
+        if (o != null) return o;
+        Settings.WorldRule rule = settings.rule(w);
+        return rule == null ? Settings.CombatMode.OFF : rule.combat();
+    }
+
+    /** Where bots of this world appear: {@code worlds.<w>.spawn} ("x y z [yaw pitch]"), else the world's spawn. */
+    public Location spawnOf(World w) {
+        if (w == null) return null;
+        Settings.WorldRule rule = settings.rule(w.getName());
+        if (rule != null && rule.spawn() != null && !rule.spawn().isBlank()) {
+            String[] p = rule.spawn().trim().split("[\\s,]+");
+            try {
+                if (p.length >= 3) {
+                    return new Location(w, Double.parseDouble(p[0]), Double.parseDouble(p[1]), Double.parseDouble(p[2]),
+                            p.length >= 4 ? Float.parseFloat(p[3]) : 0f, p.length >= 5 ? Float.parseFloat(p[4]) : 0f);
+                }
+            } catch (NumberFormatException ignored) {
+                // world spawn below
+            }
+        }
+        return w.getSpawnLocation().add(0.5, 0, 0.5);
+    }
+}

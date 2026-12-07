@@ -1,0 +1,506 @@
+package com.dex.genbots.brain;
+
+import com.dex.genbots.GenBotsPlugin;
+import com.dex.genbots.Settings;
+import com.dex.genbots.bot.Bot;
+import com.dex.genbots.core.Input;
+import com.dex.genbots.nav.Angles;
+import com.dex.genbots.nav.Mover;
+import com.dex.genbots.nav.PathJob;
+import com.dex.genbots.nav.Route;
+import com.dex.genbots.nav.RouteRunner;
+import com.dex.genbots.world.Points;
+import java.util.List;
+import java.util.Random;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+
+/**
+ * What a bot does, tick by tick: AFK (looks at people), walks around, goes to a farm point (parkour, or a recorded
+ * route when it cannot find a way) and stays there, changes world with the players' own command, fights
+ * ({@link Fighter}) and runs away when low.
+ */
+public final class Brain {
+
+    public enum State { IDLE, AFK, WANDER, GOTO, FARM, SWITCH, FLEE, TEST, DEAD }
+
+    private final GenBotsPlugin plugin;
+    private final Bot bot;
+    private final Random r;
+    private final Fighter fighter;
+    private State state = State.IDLE;
+    private int stateTicks;
+    private int until;
+
+    // navigation
+    private PathJob job;
+    private Mover mover;
+    private RouteRunner runner;
+    private Route routeAfter;
+    private Location dest;
+    private Points.Point destPoint;
+    private int navFails;
+    private int routeFails;
+    private Runnable arrived;
+
+    // looking around
+    private float lookYaw;
+    private float lookPitch;
+    private int nextLook;
+    private Player lookAt;
+
+    /** Goals in a row it could not reach (stuck on an island like a spawn platform). */
+    private int stuck;
+
+    // world change
+    private long nextSwitchCheck;
+    private String switchTo;
+
+    public Brain(GenBotsPlugin plugin, Bot bot) {
+        this.plugin = plugin;
+        this.bot = bot;
+        this.r = bot.random();
+        this.fighter = new Fighter(plugin, bot, this);
+        Location l = bot.player().getLocation();
+        lookYaw = l.getYaw();
+        bot.input().yaw = l.getYaw();
+        scheduleSwitch();
+    }
+
+    public State state() {
+        return state;
+    }
+
+    public Fighter fighter() {
+        return fighter;
+    }
+
+    public String describe() {
+        String s = state.name().toLowerCase(java.util.Locale.ROOT);
+        if (fighter.active()) s = "fight " + fighter.targetName();
+        if (destPoint != null && (state == State.GOTO || state == State.FARM)) s += " @" + destPoint.name();
+        if (runner != null) s += " route " + runner.route().name();
+        return s;
+    }
+
+    private Settings cfg() {
+        return plugin.settings();
+    }
+
+    private void set(State s, int ticks) {
+        state = s;
+        stateTicks = 0;
+        until = ticks;
+    }
+
+    // ---- events -------------------------------------------------------------------------------------------------
+
+    public void onAttacked(Player attacker) {
+        fighter.attackedBy(attacker);
+        if (!fighter.active() && state != State.FLEE && cfg().rule(bot.player().getWorld().getName()) != null
+                && plugin.combatMode(bot.player().getLocation()) == Settings.CombatMode.OFF && r.nextDouble() < 0.5) {
+            // no fighting here: step away from whoever hits
+            flee(attacker.getLocation(), 6);
+        }
+    }
+
+    public void onDeath() {
+        stopNav();
+        fighter.stop();
+        set(State.DEAD, 0);
+    }
+
+    public void onRespawn() {
+        stopNav();
+        fighter.stop();
+        set(State.IDLE, 0);
+    }
+
+    public void onWorldChanged() {
+        stopNav();
+        fighter.stop();
+        switchTo = null;
+        set(State.IDLE, 20 + r.nextInt(40));
+        scheduleSwitch();
+    }
+
+    /** {@code /gb route test}: run this route now. */
+    public void test(Route route) {
+        fighter.stop();
+        stopNav();
+        set(State.TEST, 0);
+        goTo(new Location(bot.player().getWorld(), route.first().x(), route.first().y(), route.first().z()), 0.8,
+                null, () -> {
+                    runner = new RouteRunner(route, cfg().turnRate);
+                    routeFails = 0;
+                });
+    }
+
+    // ---- tick ---------------------------------------------------------------------------------------------------
+
+    public void tick() {
+        Player p = bot.player();
+        Input in = bot.input();
+        stateTicks++;
+        if (state == State.DEAD || p.isDead()) {
+            in.clearMove();
+            return;
+        }
+        if (cfg().keepFed && stateTicks % 100 == 0 && p.getFoodLevel() < 18) {
+            p.setFoodLevel(20);
+            p.setSaturation(Math.max(p.getSaturation(), 5f));
+        }
+        if (fighter.tick()) return;
+        if (state == State.FLEE) {
+            if (stateTicks > until || tickNav() != Mover.Status.RUNNING) set(State.IDLE, 10);
+            return;
+        }
+        switch (state) {
+            case IDLE -> idle(p);
+            case AFK -> {
+                standStill(in);
+                look(p, in);
+                fidget(in);
+                if (stateTicks > until) set(State.IDLE, 0);
+            }
+            case FARM -> {
+                standStill(in);
+                look(p, in);
+                fidget(in);
+                if (r.nextDouble() < cfg().farmSwingChance / 2) bot.body().swing();
+                if (stateTicks > until) set(State.IDLE, 0);
+            }
+            case WANDER, GOTO, TEST -> {
+                Mover.Status s = tickNav();
+                if (s == Mover.Status.DONE) stuck = 0;
+                if (s != Mover.Status.RUNNING) {
+                    if (state == State.TEST) set(State.AFK, 100);
+                    else if (s == Mover.Status.FAILED) {
+                        set(State.IDLE, 20);
+                        if (++stuck >= cfg().unstuckAfter && cfg().unstuckAfter > 0) unstuck(p);
+                    }
+                }
+                if (stateTicks > 20 * 120) {
+                    stopNav();
+                    set(State.IDLE, 0);
+                }
+            }
+            case SWITCH -> {
+                standStill(in);
+                look(p, in);
+                if (stateTicks > 20 * 12) {
+                    // the command did not move it (warmup, blocked...): go there directly or forget it
+                    World w = switchTo == null ? null : Bukkit.getWorld(switchTo);
+                    if (w != null && cfg().switchFallbackTeleport && !fighter.recentlyFought(30)) {
+                        Location to = plugin.spawnOf(w);
+                        if (to != null) p.teleport(to);
+                    }
+                    switchTo = null;
+                    set(State.IDLE, 20);
+                }
+            }
+            default -> set(State.IDLE, 0);
+        }
+    }
+
+    private void idle(Player p) {
+        Input in = bot.input();
+        standStill(in);
+        look(p, in);
+        if (stateTicks < until) return;
+        if (maybeSwitchWorld(p)) return;
+        Settings.WorldRule rule = cfg().rule(p.getWorld().getName());
+        Settings.Behaviour b = rule == null ? Settings.Behaviour.AFK : rule.pick(r);
+        switch (b) {
+            case FARM -> {
+                Points.Point pt = plugin.points().random(p.getWorld().getName(), Points.Type.FARM, r);
+                if (pt == null) {
+                    wander(p, rule);
+                    return;
+                }
+                set(State.GOTO, 0);
+                destPoint = pt;
+                goTo(pt.location(p.getWorld()), 1.2, pt, () -> {
+                    set(State.FARM, cfg().farmSeconds.roll(r) * 20);
+                    lookYaw = pt.yaw() + (r.nextFloat() - 0.5f) * 40f;
+                });
+            }
+            case WANDER -> wander(p, rule);
+            default -> {
+                Points.Point pt = plugin.points().random(p.getWorld().getName(), Points.Type.AFK, r);
+                if (pt != null && pt.location(p.getWorld()).distanceSquared(p.getLocation()) > 9) {
+                    set(State.GOTO, 0);
+                    destPoint = pt;
+                    goTo(pt.location(p.getWorld()), 1.5, pt, () -> set(State.AFK, cfg().afkSeconds.roll(r) * 20));
+                } else {
+                    set(State.AFK, cfg().afkSeconds.roll(r) * 20);
+                }
+            }
+        }
+    }
+
+    private void wander(Player p, Settings.WorldRule rule) {
+        int radius = rule == null ? 16 : rule.wanderRadius();
+        Location center;
+        Points.Point walk = plugin.points().random(p.getWorld().getName(), Points.Type.WALK, r);
+        if (walk != null && r.nextBoolean()) {
+            center = walk.location(p.getWorld());
+            radius = Math.min(radius, 6);
+        } else {
+            Location spawn = plugin.spawnOf(p.getWorld());
+            // around the world's spawn when near it (Main), else around where it is
+            center = spawn != null && spawn.distanceSquared(p.getLocation()) < (double) radius * radius * 4 ? spawn
+                    : p.getLocation();
+        }
+        Location to = plugin.pathfinder().randomSpot(center, radius, r);
+        if (to == null) {
+            set(State.AFK, cfg().afkSeconds.roll(r) * 10);
+            return;
+        }
+        set(State.WANDER, 0);
+        destPoint = null;
+        goTo(to, 1.2, null, () -> set(State.AFK, 40 + r.nextInt(200)));
+    }
+
+    /** Nowhere to go from here (no way down from a platform): to the bot spawn of the world, when one is set. */
+    private void unstuck(Player p) {
+        stuck = 0;
+        Settings.WorldRule rule = cfg().rule(p.getWorld().getName());
+        if (rule == null || rule.spawn() == null || rule.spawn().isBlank() || fighter.recentlyFought(30)) return;
+        Location to = plugin.spawnOf(p.getWorld());
+        if (to != null && to.distanceSquared(p.getLocation()) > 100) p.teleport(to);
+    }
+
+    private void scheduleSwitch() {
+        nextSwitchCheck = System.currentTimeMillis() + cfg().switchEveryMinutes.roll(r) * 60_000L;
+    }
+
+    private boolean maybeSwitchWorld(Player p) {
+        if (!cfg().switchEnabled || System.currentTimeMillis() < nextSwitchCheck) return false;
+        scheduleSwitch();
+        if (fighter.recentlyFought(30) || r.nextDouble() >= cfg().switchChance) return false;
+        Settings.WorldRule target = null;
+        int total = 0;
+        for (Settings.WorldRule w : cfg().worlds.values()) {
+            if (w.name().equals(p.getWorld().getName()) || w.weight() <= 0 || Bukkit.getWorld(w.name()) == null) continue;
+            total += w.weight();
+        }
+        if (total <= 0) return false;
+        int roll = r.nextInt(total);
+        for (Settings.WorldRule w : cfg().worlds.values()) {
+            if (w.name().equals(p.getWorld().getName()) || w.weight() <= 0 || Bukkit.getWorld(w.name()) == null) continue;
+            roll -= w.weight();
+            if (roll < 0) {
+                target = w;
+                break;
+            }
+        }
+        if (target == null) return false;
+        switchTo = target.name();
+        set(State.SWITCH, 0);
+        String cmd = target.enterCommand();
+        if (cmd != null && !cmd.isBlank()) {
+            p.performCommand(cmd.startsWith("/") ? cmd.substring(1) : cmd);
+        }
+        return true;
+    }
+
+    /** Runs away from {@code from} for a while (low health, hit where it does not fight). */
+    public void flee(Location from, int seconds) {
+        Player p = bot.player();
+        Location me = p.getLocation();
+        double dx = me.getX() - from.getX(), dz = me.getZ() - from.getZ();
+        double len = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
+        Location away = me.clone().add(dx / len * 14, 0, dz / len * 14);
+        Location to = plugin.pathfinder().randomSpot(away, 5, r);
+        stopNav();
+        set(State.FLEE, seconds * 20);
+        if (to != null) goTo(to, 2.0, null, null);
+    }
+
+    // ---- navigation ---------------------------------------------------------------------------------------------
+
+    private void stopNav() {
+        if (job != null) job.cancel();
+        job = null;
+        mover = null;
+        runner = null;
+        routeAfter = null;
+        arrived = null;
+        navFails = 0;
+    }
+
+    /** Walks to {@code to}; {@code point}: the farm / afk point it goes to (its recorded routes help). */
+    private void goTo(Location to, double reach, Points.Point point, Runnable onArrive) {
+        stopNav();
+        dest = to;
+        destPoint = point;
+        arrived = onArrive;
+        search(reach);
+    }
+
+    private void search(double reach) {
+        Location from = bot.player().getLocation();
+        if (job != null) job.cancel();
+        job = plugin.pathfinder().find(from, dest, reach, j -> {
+            if (j != job) return;
+            job = null;
+            if (j.state() == PathJob.State.FOUND) {
+                Persona pe = bot.persona();
+                mover = new Mover(j.path(), from, cfg().failChance, Math.max(pe.turnRate(), cfg().turnRate),
+                        pe.sprint(), r);
+            } else {
+                noWay();
+            }
+        });
+        if (job == null) noWay();
+    }
+
+    /** No path found: a recorded route to the point, or give up. */
+    private void noWay() {
+        mover = null;
+        if (destPoint != null && routeAfter == null && runner == null) {
+            List<Route> routes = plugin.routes().to(destPoint.name());
+            routes.removeIf(rt -> !rt.world().equals(bot.player().getWorld().getName()));
+            if (!routes.isEmpty()) {
+                Route rt = routes.get(r.nextInt(routes.size()));
+                routeAfter = rt;
+                Location start = new Location(bot.player().getWorld(), rt.first().x(), rt.first().y(), rt.first().z());
+                Location real = dest;
+                dest = start;
+                search(0.8);
+                dest = real;
+                return;
+            }
+        }
+        navFails = 99;
+    }
+
+    /** RUNNING while walking / waiting for a path; DONE on arrival; FAILED when it gave up. */
+    private Mover.Status tickNav() {
+        Input in = bot.input();
+        Player p = bot.player();
+        if (navFails >= 99) {
+            stopNav();
+            in.clearMove();
+            return Mover.Status.FAILED;
+        }
+        if (runner != null) {
+            Mover.Status s = runner.tick(bot.body(), p.getLocation(), in);
+            if (s == Mover.Status.DONE) {
+                runner = null;
+                return arrive();
+            }
+            if (s == Mover.Status.FAILED) {
+                Route rt = runner.route();
+                runner = null;
+                if (++routeFails > 3) {
+                    navFails = 99;
+                    return Mover.Status.RUNNING;
+                }
+                // fell: back to the start of the route
+                routeAfter = rt;
+                Location real = dest;
+                dest = new Location(p.getWorld(), rt.first().x(), rt.first().y(), rt.first().z());
+                search(0.8);
+                dest = real;
+            }
+            return Mover.Status.RUNNING;
+        }
+        if (mover != null) {
+            Mover.Status s = mover.tick(bot.body(), p.getLocation(), in);
+            if (s == Mover.Status.DONE) {
+                mover = null;
+                if (routeAfter != null) {
+                    runner = new RouteRunner(routeAfter, Math.max(bot.persona().turnRate(), cfg().turnRate));
+                    routeAfter = null;
+                    return Mover.Status.RUNNING;
+                }
+                return arrive();
+            }
+            if (s == Mover.Status.FAILED) {
+                mover = null;
+                if (++navFails > 4) {
+                    navFails = 99;
+                    return Mover.Status.RUNNING;
+                }
+                if (routeAfter != null) {
+                    Location real = dest;
+                    dest = new Location(p.getWorld(), routeAfter.first().x(), routeAfter.first().y(),
+                            routeAfter.first().z());
+                    search(0.8);
+                    dest = real;
+                } else {
+                    search(1.2);
+                }
+            }
+            return Mover.Status.RUNNING;
+        }
+        // waiting for the search: stand and look around
+        standStill(in);
+        look(p, in);
+        return Mover.Status.RUNNING;
+    }
+
+    private Mover.Status arrive() {
+        Runnable a = arrived;
+        stopNav();
+        if (a != null) a.run();
+        return Mover.Status.DONE;
+    }
+
+    // ---- standing around ----------------------------------------------------------------------------------------
+
+    private void standStill(Input in) {
+        in.clearMove();
+        if (bot.body().inWater()) in.jump = true;
+    }
+
+    /** Looks at someone near now and then, else around; turns the head like a hand on a mouse. */
+    void look(Player p, Input in) {
+        if (--nextLook <= 0) {
+            nextLook = 20 + r.nextInt(80);
+            lookAt = null;
+            if (r.nextDouble() < 0.6) lookAt = nearestPlayer(p, cfg().lookRadius);
+            if (lookAt == null) {
+                lookYaw = Angles.wrap(lookYaw + (r.nextFloat() - 0.5f) * 140f);
+                lookPitch = -8f + r.nextFloat() * 28f;
+            }
+        }
+        if (lookAt != null && lookAt.isOnline() && lookAt.getWorld() == p.getWorld()) {
+            Location me = p.getEyeLocation();
+            Location him = lookAt.getEyeLocation();
+            if (me.distanceSquared(him) < (double) cfg().lookRadius * cfg().lookRadius * 1.5) {
+                lookYaw = Angles.yawTo(me.getX(), me.getZ(), him.getX(), him.getZ());
+                lookPitch = Angles.pitchTo(him.getX() - me.getX(), him.getY() - me.getY(), him.getZ() - me.getZ());
+            }
+        }
+        in.yaw = Angles.approach(in.yaw, lookYaw, 9f + r.nextFloat() * 6f);
+        in.pitch = in.pitch + Math.max(-6f, Math.min(6f, lookPitch - in.pitch));
+    }
+
+    private Player nearestPlayer(Player me, int radius) {
+        Player best = null;
+        double bd = (double) radius * radius;
+        for (Player o : me.getWorld().getPlayers()) {
+            if (o == me || o.getGameMode() == GameMode.SPECTATOR || !me.canSee(o)) continue;
+            double d = o.getLocation().distanceSquared(me.getLocation());
+            if (d < bd) {
+                bd = d;
+                best = o;
+            }
+        }
+        return best;
+    }
+
+    /** Small things a person does while waiting: a jump, a sneak, a swing. */
+    private void fidget(Input in) {
+        double x = r.nextDouble();
+        if (x < 0.002) in.jump = true;
+        else if (x < 0.004) in.sneak = true;
+        else if (x < 0.005) bot.body().swing();
+    }
+}

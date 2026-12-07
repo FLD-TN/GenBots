@@ -1,0 +1,135 @@
+package com.dex.genbots;
+
+import com.dex.genbots.bot.Bot;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import java.util.Locale;
+import java.util.UUID;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+
+/** What happens to bots on the server: hits, deaths, respawns, world changes, chat that names them. */
+final class BotListener implements Listener {
+
+    private final GenBotsPlugin plugin;
+
+    BotListener(GenBotsPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /** A real player logging in with a bot's name takes the name for good. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPreLogin(AsyncPlayerPreLoginEvent e) {
+        if (e.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        String name = e.getName();
+        if (plugin.manager().pending(name) || !plugin.names().contains(name)) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            plugin.names().retire(name);
+            Bot b = plugin.manager().bot(name);
+            if (b != null) plugin.manager().remove(b, plugin.settings().quitMessage);
+        });
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onJoin(PlayerJoinEvent e) {
+        if (GenBotsApi.isBot(e.getPlayer()) && !plugin.settings().joinMessage) e.joinMessage(null);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onQuit(PlayerQuitEvent e) {
+        Player p = e.getPlayer();
+        plugin.routes().cancel(p.getUniqueId());
+        if (GenBotsApi.isBot(p) && !plugin.settings().quitMessage) e.quitMessage(null);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHit(EntityDamageByEntityEvent e) {
+        if (!(e.getEntity() instanceof Player victim)) return;
+        Bot bot = plugin.manager().bot(victim.getUniqueId());
+        if (bot == null || bot.brain() == null) return;
+        Player attacker = attacker(e.getDamager());
+        if (attacker != null && attacker != victim) bot.brain().onAttacked(attacker);
+    }
+
+    private static Player attacker(Entity damager) {
+        if (damager instanceof Player p) return p;
+        if (damager instanceof Projectile pr && pr.getShooter() instanceof Player p) return p;
+        return null;
+    }
+
+    /** Bots die like players (kill feed, kill / death, EXP / Level of the killer) but drop nothing. */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onDeath(PlayerDeathEvent e) {
+        Player dead = e.getPlayer();
+        Player killer = dead.getKiller();
+        Bot bot = plugin.manager().bot(dead.getUniqueId());
+        if (bot != null) {
+            e.setKeepInventory(true);
+            e.getDrops().clear();
+            e.setKeepLevel(true);
+            e.setDroppedExp(0);
+            if (bot.brain() != null) bot.brain().onDeath();
+            plugin.chat().trigger(bot, "death", "%killer%", killer == null ? "" : killer.getName(),
+                    "%player%", killer == null ? "" : killer.getName());
+        }
+        if (killer != null && killer != dead) {
+            Bot k = plugin.manager().bot(killer.getUniqueId());
+            if (k != null) plugin.chat().trigger(k, "kill", "%player%", dead.getName());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        if (!GenBotsApi.isBot(id)) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Bot b = plugin.manager().bot(id);
+            if (b != null && b.brain() != null) b.brain().onRespawn();
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorld(PlayerChangedWorldEvent e) {
+        Bot b = plugin.manager().bot(e.getPlayer().getUniqueId());
+        if (b != null && b.brain() != null) b.brain().onWorldChanged();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onChat(AsyncChatEvent e) {
+        Player p = e.getPlayer();
+        if (GenBotsApi.isBot(p)) return;
+        String text = PlainTextComponentSerializer.plainText().serialize(e.message());
+        Bukkit.getScheduler().runTask(plugin, () -> plugin.chat().heard(p, text));
+    }
+
+    /** {@code /msg <bot> ...}: maybe a short reply. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCommand(PlayerCommandPreprocessEvent e) {
+        Player p = e.getPlayer();
+        if (GenBotsApi.isBot(p)) return;
+        String[] a = e.getMessage().substring(1).split("\\s+");
+        if (a.length < 3) return;
+        String cmd = a[0].toLowerCase(Locale.ROOT);
+        int colon = cmd.indexOf(':');
+        if (colon >= 0) cmd = cmd.substring(colon + 1);
+        if (!cmd.equals("msg") && !cmd.equals("tell") && !cmd.equals("w") && !cmd.equals("whisper")
+                && !cmd.equals("m") && !cmd.equals("t") && !cmd.equals("pm") && !cmd.equals("emsg")) {
+            return;
+        }
+        Bot b = plugin.manager().bot(a[1]);
+        if (b != null) plugin.chat().reply(b, p.getName());
+    }
+}

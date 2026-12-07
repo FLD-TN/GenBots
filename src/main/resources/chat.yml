@@ -1,0 +1,140 @@
+# GenBots - BOT chat bằng câu mẫu (không dùng AI).
+# BOT chọn 1 câu theo việc vừa xảy ra, rồi gõ kiểu người chơi (không dấu, viết tắt, sai chính tả nhẹ, thêm ":v").
+# Câu bắt đầu bằng "/" là lệnh BOT gõ.
+# Biến: %player% (người liên quan), %killer% (người giết BOT), %world%, %event% (tên sự kiện của /gb chatevent).
+
+enabled: true
+# Mỗi BOT nói tối đa 1 câu mỗi X giây.
+per-bot-cooldown-seconds: 120
+# Cả server: BOT nói tối đa X câu mỗi phút.
+max-per-minute: 4
+# Thời gian "gõ" trước khi gửi (giây), câu dài gõ lâu hơn.
+typing-delay-seconds: [2, 6]
+
+# Tỉ lệ nói khi có chuyện (0-1). idle: mỗi phút, mỗi BOT.
+chance:
+  join: 0.12
+  quit: 0.1
+  death: 0.25
+  kill: 0.35
+  fight: 0.15
+  flee: 0.3
+  mention: 0.6
+  greet: 0.3
+  idle: 0.01
+  event: 0.35
+  koth: 0.35
+  outpost: 0.35
+  pm: 0.5
+
+style:
+  no-accent: 0.55
+  lowercase: 0.75
+  abbreviate: 0.5
+  typo: 0.05
+  suffix: 0.15
+
+suffixes: [':v', '=))', 'kk', 'hihi', ':)))', '=)', 'haha', 'zz', ':D', '._.']
+
+# Viết tắt hay gặp (khi abbreviate).
+abbreviations:
+  'không': 'ko'
+  'được': 'dc'
+  'gì': 'j'
+  'vậy': 'v'
+  'rồi': 'r'
+  'bạn': 'b'
+  'mình': 'mk'
+  'biết': 'bít'
+  'với': 'vs'
+  'thôi': 'thui'
+  'chưa': 'chx'
+  'nhiều': 'nhìu'
+  'quá': 'qá'
+
+# Người chơi nói các từ này (chào) thì có BOT chào lại.
+greet-words: [hi, hello, helo, alo, 'chào', 'xin chào', chao, 'chào mọi người', hii, yo]
+
+lines:
+  join:
+    - 'hi mọi người'
+    - 'alo'
+    - 'chào ae'
+    - 'hello'
+    - 'lại vào r'
+    - 'có ai farm chung ko'
+    - 'yo'
+  quit:
+    - 'off đây, bye'
+    - 'đi ăn cơm đã'
+    - 'bye ae'
+    - 'mai on tiếp'
+    - 'out đây'
+    - 'pp'
+  death:
+    - 'ơ'
+    - 'lag vãi'
+    - 'gg'
+    - 'đánh gì mà đau thế'
+    - 'thôi xong'
+    - 'tí nữa trả thù'
+    - 'hên thôi'
+    - 'ảo thật'
+  kill:
+    - 'gg'
+    - 'gg %player%'
+    - 'ez'
+    - 'hên thôi'
+    - 'xin lỗi nha'
+    - 'đánh hay đấy'
+  fight:
+    - 'đánh gì đấy'
+    - 'ơ sao đánh'
+    - 'vào đây'
+    - 'chơi luôn'
+  flee:
+    - 'chạy thôi'
+    - 'thôi né'
+    - 'máu ít quá'
+  mention:
+    - 'gì đấy'
+    - 'sao'
+    - 'hả'
+    - 'ai gọi'
+    - 'có gì ko'
+    - 'đang farm'
+    - '?'
+  greet:
+    - 'hi'
+    - 'chào'
+    - 'hello %player%'
+    - 'yo'
+    - 'hii'
+  idle:
+    - 'server đông ghê'
+    - 'farm mỏi tay quá'
+    - 'có ai đi warzone ko'
+    - 'lag ko mọi người'
+    - 'buồn ngủ quá'
+    - 'tí có sự kiện ko nhỉ'
+    - 'gen của mình lên cấp r'
+  event-start:
+    - 'sự kiện kìa'
+    - 'đi %event% ko ae'
+    - 'vào %event% thôi'
+    - 'ai đi %event% ko'
+  koth:
+    - 'koth kìa ae'
+    - 'đi koth ko'
+    - 'chiếm koth thôi'
+  outpost:
+    - 'cứ điểm mở r'
+    - 'đi chiếm cứ điểm ko'
+  # trả lời tin nhắn riêng (/msg)
+  pm:
+    - 'sao'
+    - 'gì v'
+    - 'đang bận tí'
+    - 'ok'
+    - 'ko biết nữa'
+    - 'hỏi người khác đi'

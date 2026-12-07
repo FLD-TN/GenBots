@@ -1,0 +1,179 @@
+# GenBots - BOT người chơi cho GenPvP.
+# Thiếu khoá nào thì plugin dùng giá trị mặc định trong jar. Sửa xong: /gb reload.
+# Bật / tắt và số BOT chỉnh bằng lệnh (/gb on, /gb off, /gb setcount <số>), lưu ở data/state.yml.
+
+# Lần chạy đầu tiên (chưa có data/state.yml): BOT bật hay tắt, bao nhiêu BOT.
+default-enabled: false
+default-count: 10
+
+# Tên miền BOT "dùng" để vào server (PlayerLoginEvent).
+hostname: play.genpvp.vn
+# Dòng "X đã vào / đã thoát" trong chat như người thật.
+join-message: true
+quit-message: true
+
+# Quyền BOT được cho thêm khi vào (genbots.bot luôn có). "-quyen" = cấm quyền đó.
+# (gengiftcode.milestone.ignore: không tính vào mốc online của giftcode; ajleaderboards.dontupdate.*: không lên bảng xếp hạng ajLeaderboards)
+permissions:
+  - essentials.afk.kickexempt
+  - gengiftcode.milestone.ignore
+  - ajleaderboards.dontupdate.*
+
+# Xoá file playerdata / stats / advancements của BOT khi BOT thoát (world không phình).
+cleanup-player-files: true
+
+# Ping hiện ở TAB (ms), mỗi BOT một mức cố định, dao động +-10.
+ping: [25, 110]
+# IP giả (dải mạng VN), mỗi BOT một IP cố định.
+fake-ip-ranges:
+  - 14.160.0.0/11
+  - 113.160.0.0/11
+  - 171.224.0.0/11
+  - 27.64.0.0/11
+  - 118.68.0.0/14
+  - 1.52.0.0/14
+  - 42.112.0.0/13
+
+skins:
+  # skins.yml chưa có thì lấy skin (chỉ texture, không lấy tên) từ file này, tính từ thư mục plugins.
+  import-from: LeDatClone-Backend/profiles.yml
+
+population:
+  # Giây giữa 2 BOT vào / 2 BOT ra (ngẫu nhiên trong khoảng).
+  join-interval-seconds: [3, 12]
+  leave-interval-seconds: [3, 12]
+  # Mỗi BOT online bao lâu rồi thoát (phút), BOT khác vào thay.
+  session-minutes: [30, 180]
+  # BOT vừa thoát thì bao lâu sau mới vào lại (phút).
+  rejoin-cooldown-minutes: 10
+  # Vừa đánh nhau trong X giây thì chưa thoát (không thoát giữa trận).
+  no-leave-after-fight-seconds: 30
+  # Tỉ lệ số BOT theo giờ (0-23), giờ không ghi = 1.0. Vd giờ 3 sáng còn 40%: '3': 0.4
+  hourly: {}
+
+# Các world BOT ở. weight = tỉ lệ BOT vào world đó.
+# spawn: chỗ BOT xuất hiện "x y z [yaw pitch]" (trống = spawn của world).
+# combat: off (không đánh) / passive (bị đánh mới đánh trả) / active (tự tìm người gần để đánh).
+# behaviour: tỉ lệ việc BOT làm: farm (tới điểm farm, đứng farm), wander (đi dạo), afk (đứng yên nhìn người).
+# enter-command: lệnh BOT gõ để sang world này (như người chơi).
+worlds:
+  Outpost2:
+    weight: 70
+    spawn: '97.5 88 -46.5'
+    combat: passive
+    behaviour:
+      farm: 60
+      wander: 30
+      afk: 10
+    wander-radius: 40
+    enter-command: 'warp warzone'
+  Main:
+    weight: 30
+    spawn: ''
+    combat: 'off'
+    behaviour:
+      afk: 55
+      wander: 45
+    wander-radius: 14
+    enter-command: 'spawn'
+
+world-switch:
+  enabled: true
+  # Mỗi X phút BOT cân nhắc đổi world một lần, với tỉ lệ chance.
+  every-minutes: [8, 25]
+  chance: 0.5
+  # Gõ lệnh 12 giây mà chưa sang world (lệnh bị chặn...): dịch chuyển thẳng tới spawn của world đó.
+  fallback-teleport: true
+
+# Chết rồi bao lâu thì bấm hồi sinh (tick, 20 tick = 1 giây).
+respawn-delay-ticks: [20, 40]
+# BOT không đói (luôn chạy nhanh được).
+keep-fed: true
+# Không tới được chỗ nào X lần liền (kẹt trên đảo / bục spawn): về spawn của world (worlds.<w>.spawn). 0 = tắt.
+unstuck-after-failures: 4
+# Bán kính BOT nhìn người chơi gần.
+look-radius: 14
+
+navigation:
+  # Số ô tìm đường mỗi tick cho mọi BOT cộng lại (càng cao càng nhanh tìm ra đường, càng tốn CPU).
+  budget-per-tick: 1500
+  # Số ô tối đa một lần tìm đường.
+  max-nodes: 6000
+  # Rơi xuống tối đa (block). 4 trở lên mất máu.
+  max-drop: 3
+  # Parkour: nhảy qua khe tối đa (block, 1-3).
+  parkour: true
+  max-gap: 3
+  # Cộng thêm vào "giá" mỗi cú nhảy: cao = BOT thích đi bộ vòng hơn nhảy.
+  jump-cost: 2.0
+  # Tỉ lệ cố ý nhảy hụt ở cú nhảy khó (cho giống người).
+  fail-chance: 0.07
+  # Độ quay đầu tối đa mỗi tick khi đi (độ).
+  turn-rate: 40
+
+farm:
+  # Đứng ở điểm farm bao lâu (giây).
+  stay-seconds: [30, 300]
+  # Tỉ lệ vung tay mỗi tick khi đứng farm.
+  swing-chance: 0.04
+
+afk:
+  stay-seconds: [20, 120]
+
+combat:
+  # active: tìm người trong bán kính này.
+  active-radius: 10
+  # Đuổi theo tối đa (block).
+  chase-radius: 24
+  # Bao lâu không ai đánh nhau thì thôi (giây).
+  forget-seconds: 12
+  # BOT có đánh BOT khác không.
+  fight-bots: false
+  # Kiểu chơi, mỗi BOT một kiểu cố định (theo tỉ lệ weight).
+  # reaction-ticks: bao lâu mới phản ứng; aim-error: lệch tâm (độ); miss-chance: đánh hụt;
+  # cooldown: đánh khi thanh hồi đòn đầy từ..đến; crit-chance: nhảy chém; strafe: đổi hướng đi vòng;
+  # w-tap: thả chạy sau đòn; flee-health: máu thấp (2 = 1 tim) thì ăn táo vàng / bỏ chạy; flee-chance: tỉ lệ bỏ chạy;
+  # reach: tầm đánh; turn-rate: quay đầu mỗi tick (độ); sprint: chạy khi đi xa.
+  personas:
+    moi:
+      weight: 35
+      reaction-ticks: [8, 14]
+      aim-error: 9
+      miss-chance: 0.25
+      cooldown: [0.55, 0.85]
+      crit-chance: 0.08
+      strafe: 0.3
+      w-tap: 0.05
+      flee-health: 7
+      flee-chance: 0.5
+      reach: 2.6
+      turn-rate: 18
+      sprint: false
+    vua:
+      weight: 45
+      reaction-ticks: [5, 9]
+      aim-error: 5
+      miss-chance: 0.12
+      cooldown: [0.8, 0.95]
+      crit-chance: 0.3
+      strafe: 0.5
+      w-tap: 0.3
+      flee-health: 6
+      flee-chance: 0.3
+      reach: 2.85
+      turn-rate: 28
+      sprint: true
+    gioi:
+      weight: 20
+      reaction-ticks: [2, 5]
+      aim-error: 2.5
+      miss-chance: 0.05
+      cooldown: [0.92, 1.0]
+      crit-chance: 0.6
+      strafe: 0.8
+      w-tap: 0.6
+      flee-health: 5
+      flee-chance: 0.15
+      reach: 2.95
+      turn-rate: 40
+      sprint: true
