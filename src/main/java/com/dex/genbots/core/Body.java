@@ -108,6 +108,9 @@ public final class Body {
         String via = ViaSession.prepare(connection.channel, entity.getUUID(), entity.getScoreboardName(),
                 "genbots_discard");
         if (via != null) LOG.warning("ViaVersion session for bot " + entity.getScoreboardName() + " failed: " + via);
+        String pe = PacketEventsSession.prepare(connection.channel, entity.getUUID(), entity.getScoreboardName(),
+                entity.getId());
+        if (pe != null) LOG.warning("PacketEvents user for bot " + entity.getScoreboardName() + " failed: " + pe);
         playerList.placeNewPlayer(connection, entity, cookie);
         listener = new FakeListener(server, connection, entity, cookie, ping, onKick);
         entity.connection = listener;
@@ -318,6 +321,7 @@ public final class Body {
             LOG.log(Level.WARNING, "Bot " + entity.getScoreboardName() + " did not leave cleanly", t);
         } finally {
             ViaSession.release(entity.getUUID());
+            PacketEventsSession.release(connection.channel, entity.getUUID());
             connection.close();
         }
     }
