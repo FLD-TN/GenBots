@@ -63,7 +63,9 @@ greet-words: [hi, hello, helo, alo, 'chào', 'xin chào', chao, 'chào mọi ng�
 ai:
   enabled: false
   api-key: ''
-  model: gemini-2.5-flash
+  model: gemini-3.5-flash-lite
+  # dùng khi model trên quá tải hoặc Google ngừng hỗ trợ (thử lần lượt)
+  fallback-models: []
   # tỉ lệ câu lấy từ AI (còn lại lấy từ "lines" bên dưới)
   share: 0.85
   # bao lâu tạo thêm câu mới (phút)

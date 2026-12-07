@@ -64,7 +64,10 @@ public final class AiLines {
     private BukkitTask task;
     private boolean enabled;
     private String apiKey = "";
-    private String model = "gemini-2.5-flash";
+    private static final String DEFAULT_MODEL = "gemini-3.5-flash-lite";
+    /** Models to try in order: ai.model, then ai.fallback-models. A model Google answers 404 for is skipped after. */
+    private volatile List<String> models = List.of(DEFAULT_MODEL);
+    private final java.util.Set<String> gone = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private int perBatch = 30;
     private int maxPool = 150;
     private double share = 0.85;
@@ -86,7 +89,13 @@ public final class AiLines {
         }
         enabled = c.bool("ai.enabled", false);
         apiKey = c.str("ai.api-key", "").trim();
-        model = c.str("ai.model", "gemini-2.5-flash").trim();
+        List<String> m = new ArrayList<>();
+        String main = c.str("ai.model", DEFAULT_MODEL).trim();
+        if (!main.isEmpty()) m.add(main);
+        for (String f : c.list("ai.fallback-models")) if (!f.isBlank() && !m.contains(f.trim())) m.add(f.trim());
+        if (m.isEmpty()) m.add(DEFAULT_MODEL);
+        models = List.copyOf(m);
+        gone.clear();
         perBatch = Math.max(5, Math.min(60, c.integer("ai.lines-per-batch", 30)));
         maxPool = Math.max(perBatch, c.integer("ai.max-pool", 150));
         share = Math.max(0, Math.min(1, c.num("ai.share", 0.85)));
@@ -128,9 +137,9 @@ public final class AiLines {
     }
 
     private void refreshAll() {
-        if (running) return;
+        if (running || !enabled || apiKey.isEmpty()) return;
         running = true;
-        int ok = 0;
+        int ok = 0, failed = 0;
         try {
             for (Map.Entry<String, String[]> e : GROUPS.entrySet()) {
                 try {
@@ -143,9 +152,17 @@ public final class AiLines {
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
                     return;
+                } catch (NoModelException ex) {
+                    log.warning("AI lines stopped: " + ex.getMessage());
+                    break;
                 } catch (Exception ex) {
+                    failed++;
                     log.warning("AI lines for '" + e.getKey() + "' failed: " + ex.getMessage());
                 }
+            }
+            if (failed > 0 && enabled) {
+                // busy model (503 / 429): the groups that failed get another try in 10 minutes
+                Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, this::refreshAll, 20L * 600);
             }
             if (ok > 0) {
                 saveCache();
@@ -154,6 +171,64 @@ public final class AiLines {
         } finally {
             running = false;
         }
+    }
+
+    static final class NoModelException extends Exception {
+        NoModelException(String m) {
+            super(m);
+        }
+    }
+
+    /**
+     * The response body of the first model that answers. Busy answers (429, 500, 503) are tried again after 5, 15
+     * and 30 seconds; a model Google no longer serves (404) is dropped and the next one is tried.
+     */
+    private String call(String body) throws Exception {
+        String last = "no model";
+        for (String model : models) {
+            if (gone.contains(model)) continue;
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/"
+                    + URLEncoder.encode(model, StandardCharsets.UTF_8) + ":generateContent";
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(40))
+                    .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", apiKey)
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+            long[] waits = {5_000L, 15_000L, 30_000L};
+            for (int attempt = 0; ; attempt++) {
+                HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                int code = res.statusCode();
+                if (code == 200) return res.body();
+                last = model + ": HTTP " + code + " " + errorText(res.body());
+                if (code == 404) {
+                    gone.add(model);
+                    log.warning("Model " + model + " is not available (404): trying the next one in ai.fallback-models");
+                    break;
+                }
+                boolean busy = code == 429 || code == 500 || code == 503;
+                if (!busy || attempt >= waits.length) break;
+                Thread.sleep(waits[attempt]);
+            }
+        }
+        if (models.stream().allMatch(gone::contains))
+            throw new NoModelException("no model in ai.model / ai.fallback-models is available (" + last + ")");
+        throw new IllegalStateException(last);
+    }
+
+    /** Google's error message only, short. */
+    private static String errorText(String body) {
+        if (body == null) return "";
+        try {
+            JsonObject e = JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("error");
+            if (e != null && e.has("message")) {
+                String m = e.get("message").getAsString();
+                return m.length() > 160 ? m.substring(0, 160) + "..." : m;
+            }
+        } catch (Exception ignored) {
+            // not JSON
+        }
+        return body.length() > 160 ? body.substring(0, 160) + "..." : body;
     }
 
     private List<String> generate(String group, String situation, String placeholders) throws Exception {
@@ -183,20 +258,7 @@ public final class AiLines {
         gen.addProperty("temperature", 1.1);
         gen.addProperty("responseMimeType", "application/json");
         body.add("generationConfig", gen);
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/"
-                + URLEncoder.encode(model, StandardCharsets.UTF_8) + ":generateContent";
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(40))
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
-                .build();
-        HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (res.statusCode() != 200) {
-            String msg = res.body() == null ? "" : res.body();
-            throw new IllegalStateException("HTTP " + res.statusCode() + " " + msg.substring(0, Math.min(200, msg.length())));
-        }
-        JsonObject root = JsonParser.parseString(res.body()).getAsJsonObject();
+        JsonObject root = JsonParser.parseString(call(body.toString())).getAsJsonObject();
         JsonArray cands = root.getAsJsonArray("candidates");
         if (cands == null || cands.isEmpty()) return List.of();
         JsonObject c0 = cands.get(0).getAsJsonObject().getAsJsonObject("content");
