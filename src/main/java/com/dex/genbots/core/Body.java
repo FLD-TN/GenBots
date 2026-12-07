@@ -102,6 +102,8 @@ public final class Body {
     }
 
     /** Joins the server: PlayerJoinEvent, TAB, the online count. */
+    private static boolean peLogged;
+
     public void place(java.util.function.Consumer<String> onKick) {
         if (placed) return;
         placed = true;
@@ -111,6 +113,10 @@ public final class Body {
         String pe = PacketEventsSession.prepare(connection.channel, entity.getUUID(), entity.getScoreboardName(),
                 entity.getId());
         if (pe != null) LOG.warning("PacketEvents user for bot " + entity.getScoreboardName() + " failed: " + pe);
+        else if (!peLogged) {
+            peLogged = true;
+            LOG.info("PacketEvents: bots are registered (UnlimitedNameTags can draw their nametags)");
+        }
         playerList.placeNewPlayer(connection, entity, cookie);
         listener = new FakeListener(server, connection, entity, cookie, ping, onKick);
         entity.connection = listener;

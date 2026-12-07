@@ -26,12 +26,16 @@ final class PacketEventsSession {
         ClassLoader loader = loader();
         if (loader == null) return null;
         try {
+            // getAPI() returns an anonymous (non-public) class: call through the public API types, never getClass()
+            Class<?> apiType = loader.loadClass("com.github.retrooper.packetevents.PacketEventsAPI");
             Object api = loader.loadClass("com.github.retrooper.packetevents.PacketEvents").getMethod("getAPI").invoke(null);
-            Object protocols = api.getClass().getMethod("getProtocolManager").invoke(api);
+            Object protocols = apiType.getMethod("getProtocolManager").invoke(api);
             Class<?> protocolType = loader.loadClass("com.github.retrooper.packetevents.manager.protocol.ProtocolManager");
-            Object serverManager = api.getClass().getMethod("getServerManager").invoke(api);
-            Object serverVersion = serverManager.getClass().getMethod("getVersion").invoke(serverManager);
-            Object clientVersion = serverVersion.getClass().getMethod("toClientVersion").invoke(serverVersion);
+            Class<?> serverManagerType = loader.loadClass("com.github.retrooper.packetevents.manager.server.ServerManager");
+            Class<?> serverVersionType = loader.loadClass("com.github.retrooper.packetevents.manager.server.ServerVersion");
+            Object serverManager = apiType.getMethod("getServerManager").invoke(api);
+            Object serverVersion = serverManagerType.getMethod("getVersion").invoke(serverManager);
+            Object clientVersion = serverVersionType.getMethod("toClientVersion").invoke(serverVersion);
             Class<?> stateType = loader.loadClass("com.github.retrooper.packetevents.protocol.ConnectionState");
             Class<?> versionType = loader.loadClass("com.github.retrooper.packetevents.protocol.player.ClientVersion");
             Class<?> profileType = loader.loadClass("com.github.retrooper.packetevents.protocol.player.UserProfile");
@@ -69,8 +73,10 @@ final class PacketEventsSession {
         ClassLoader loader = loader();
         if (loader == null) return;
         try {
+            // getAPI() returns an anonymous (non-public) class: call through the public API types, never getClass()
+            Class<?> apiType = loader.loadClass("com.github.retrooper.packetevents.PacketEventsAPI");
             Object api = loader.loadClass("com.github.retrooper.packetevents.PacketEvents").getMethod("getAPI").invoke(null);
-            Object protocols = api.getClass().getMethod("getProtocolManager").invoke(api);
+            Object protocols = apiType.getMethod("getProtocolManager").invoke(api);
             Class<?> protocolType = loader.loadClass("com.github.retrooper.packetevents.manager.protocol.ProtocolManager");
             protocolType.getMethod("removeUser", Object.class).invoke(protocols, channel);
             try {
