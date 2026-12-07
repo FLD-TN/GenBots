@@ -32,6 +32,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     private Pathfinder pathfinder;
     private BotChat chat;
     private BotManager manager;
+    private final com.dex.genbots.world.NpcSpots npcs = new com.dex.genbots.world.NpcSpots();
 
     @Override
     public void onEnable() {
@@ -112,6 +113,10 @@ public final class GenBotsPlugin extends JavaPlugin {
 
     public BotChat chat() {
         return chat;
+    }
+
+    public com.dex.genbots.world.NpcSpots npcs() {
+        return npcs;
     }
 
     public BotManager manager() {

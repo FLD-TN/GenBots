@@ -53,6 +53,7 @@ public final class Fighter {
     private long restUntil;
     private int backoff;
     private int hesitate;
+    private int streak;
 
     Fighter(GenBotsPlugin plugin, Bot bot, Brain brain) {
         this.plugin = plugin;
@@ -86,6 +87,7 @@ public final class Fighter {
         }
         backoff = 0;
         hesitate = 0;
+        streak = 0;
         active = false;
         target = null;
         eating = 0;
@@ -101,12 +103,27 @@ public final class Fighter {
         lastFight = System.currentTimeMillis();
         if (attacker == null || attacker.equals(bot.player())) return;
         if (plugin.combatMode(bot.player().getLocation()) == Settings.CombatMode.OFF) return;
-        if (!cfg().fightBots && GenBotsApi.isBot(attacker.getUniqueId())) return;
+        boolean byBot = GenBotsApi.isBot(attacker.getUniqueId());
+        if (!cfg().fightBots && byBot) return;
+        // owner 08/12: running from a player who hit it, it mostly keeps running
+        if (!byBot && brain.fleeingFromPlayer() && r.nextDouble() > 0.25) return;
         if (active && target != null && !target.equals(attacker.getUniqueId())) {
             // already fighting someone else: switch only now and then
             if (r.nextDouble() > 0.35) return;
         }
+        boolean fresh = !active;
+        // owner 08/12: hit by a player, half the bots run (sprinting, jumping), the others hit back
+        if (fresh && !byBot && r.nextDouble() < cfg().fleeOnHitChance) {
+            brain.flee(attacker.getLocation(), 5 + r.nextInt(5), true);
+            return;
+        }
         engage(attacker);
+        if (fresh) {
+            // a moment of surprise (0.5 s) and no snap onto the target: the crosshair starts off and comes round
+            react = Math.max(react, cfg().hitDelayTicks + r.nextInt(5));
+            aimNoiseYaw = (r.nextBoolean() ? 1 : -1) * (15f + r.nextFloat() * 25f);
+            aimNoisePitch = (r.nextFloat() - 0.5f) * 16f;
+        }
     }
 
     private void engage(Player p) {
@@ -134,7 +151,7 @@ public final class Fighter {
     boolean tick() {
         Player me = bot.player();
         Settings.CombatMode mode = plugin.combatMode(me.getLocation());
-        if (!active && mode == Settings.CombatMode.ACTIVE && --scanCooldown <= 0) {
+        if (!active && mode == Settings.CombatMode.ACTIVE && brain.state() != Brain.State.FLEE && --scanCooldown <= 0) {
             scanCooldown = 20 + r.nextInt(30);
             if (System.currentTimeMillis() >= restUntil && r.nextDouble() < cfg().aggression) {
                 Player pick = pickTarget(me, cfg().activeRadius);
@@ -262,16 +279,20 @@ public final class Fighter {
     private void hit(Player me, Player t, Persona pe) {
         lastFight = System.currentTimeMillis();
         lastAggro = lastFight;
-        if (r.nextDouble() < pe.missChance()) {
+        // owner 08/12: no clean streaks of hits; each hit in a row makes the next miss likelier
+        if (r.nextDouble() < pe.missChance() + streak * cfg().streakMiss) {
             bot.body().swing();
+            streak = 0;
         } else {
             bot.body().attack(t);
+            streak++;
         }
         wantCharge = rollCharge();
         if (r.nextDouble() < pe.wtap()) wtap = 2 + r.nextInt(2);
         double lazy = Math.max(0, 1.2 - cfg().skill);
         if (r.nextDouble() < 0.12 + lazy * 0.35) backoff = 6 + r.nextInt(12);
         else if (r.nextDouble() < 0.25 + lazy * 0.4) hesitate = 2 + r.nextInt(4 + (int) (lazy * 10));
+        if (streak >= 2 && r.nextDouble() < 0.6) hesitate = Math.max(hesitate, 4 + r.nextInt(8));
         aimNoiseYaw = (r.nextFloat() - 0.5f) * 2f * pe.aimError();
         aimNoisePitch = (r.nextFloat() - 0.5f) * pe.aimError();
     }

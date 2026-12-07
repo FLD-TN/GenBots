@@ -119,6 +119,14 @@ farm:
 
 afk:
   stay-seconds: [20, 120]
+  # Tỉ lệ BOT AFK thật (đứng yên, không quay đầu, không nhảy / ngồi). Còn lại thỉnh thoảng nhìn quanh, 0-2 động tác nhỏ.
+  still-chance: 0.5
+
+# Thỉnh thoảng đi tới gần NPC (ZNPCsPlus) rồi đứng nhìn NPC một lúc, như người chơi xem shop / warp.
+npc-visit:
+  chance: 0.3
+  # chỉ NPC trong bán kính này (block)
+  radius: 60
 
 combat:
   # active: tìm người trong bán kính này.
@@ -137,8 +145,14 @@ combat:
   max-bots-per-player: 2
   # Độ ưu tiên chọn BOT làm mục tiêu so với người chơi (1 = như nhau, lớn hơn = BOT đánh nhau nhiều hơn).
   bot-target-weight: 1.5
-  # Độ giỏi chung của mọi BOT (1 = đúng như personas bên dưới; 0.7 = chậm hơn, lệch tâm hơn, hụt nhiều hơn).
-  skill: 0.7
+  # Độ giỏi chung của mọi BOT (1 = đúng như personas bên dưới; nhỏ hơn = chậm hơn, lệch tâm hơn, hụt nhiều hơn).
+  skill: 0.56
+  # Bị người chơi đánh: tỉ lệ BOT bỏ chạy (vừa chạy vừa nhảy) thay vì đánh trả.
+  flee-on-hit-chance: 0.5
+  # Đánh trả thì khựng lại bao lâu trước khi ra đòn đầu (tick, 20 = 1 giây).
+  hit-back-delay-ticks: 10
+  # Mỗi đòn trúng liên tiếp cộng thêm tỉ lệ đánh hụt đòn sau (không có chuỗi đòn trúng đều đều).
+  streak-miss: 0.2
   # Kiểu chơi, mỗi BOT một kiểu cố định (theo tỉ lệ weight).
   # reaction-ticks: bao lâu mới phản ứng; aim-error: lệch tâm (độ); miss-chance: đánh hụt;
   # cooldown: đánh khi thanh hồi đòn đầy từ..đến; crit-chance: nhảy chém; strafe: đổi hướng đi vòng;

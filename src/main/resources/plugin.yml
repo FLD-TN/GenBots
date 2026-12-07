@@ -5,7 +5,7 @@ api-version: '1.21'
 author: Dex
 description: GenPvP player bots - join like players, walk, parkour, farm, change worlds, fight, chat from fixed lines
 depend: [GenCore]
-softdepend: [LuckPerms, Essentials, TAB, UnlimitedNameTags, GenItems, GenCombat, GenLevel, GenClans, GenEvents, GenPlayTime, LeDatClone-Backend]
+softdepend: [LuckPerms, Essentials, TAB, UnlimitedNameTags, GenItems, GenCombat, GenLevel, GenClans, GenEvents, GenPlayTime, LeDatClone-Backend, ZNPCsPlus]
 
 commands:
   genbots:

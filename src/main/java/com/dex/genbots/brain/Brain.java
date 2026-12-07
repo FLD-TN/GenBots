@@ -90,10 +90,36 @@ public final class Brain {
         return plugin.settings();
     }
 
+    private boolean afkStill;
+    private int fidgets;
+    private int sneakTicks;
+    private boolean fleeJump;
+    private boolean fleeFromPlayer;
+
     private void set(State s, int ticks) {
         state = s;
         stateTicks = 0;
         until = ticks;
+        if (s == State.AFK || s == State.FARM) {
+            // owner 08/12: an AFK bot is really AFK half the time (no looking around, no jumps / sneaks); the
+            // others do one or two small things in a whole stay, never a loop
+            afkStill = s == State.AFK && r.nextDouble() < cfg().afkStillChance;
+            fidgets = afkStill ? 0 : r.nextInt(3);
+            sneakTicks = 0;
+            if (afkStill) {
+                lookYaw = bot.input().yaw;
+                lookPitch = bot.input().pitch;
+            }
+        }
+        if (s != State.FLEE) {
+            fleeJump = false;
+            fleeFromPlayer = false;
+        }
+    }
+
+    /** Running from a player who hit it (it mostly keeps running when hit again). */
+    public boolean fleeingFromPlayer() {
+        return state == State.FLEE && fleeFromPlayer;
     }
 
     // ---- events -------------------------------------------------------------------------------------------------
@@ -155,15 +181,29 @@ public final class Brain {
         }
         if (fighter.tick()) return;
         if (state == State.FLEE) {
-            if (stateTicks > until || tickNav() != Mover.Status.RUNNING) set(State.IDLE, 10);
+            if (stateTicks > until || tickNav() != Mover.Status.RUNNING) {
+                set(State.IDLE, 10);
+                return;
+            }
+            if (fleeJump && in.forward > 0.5f) {
+                // running for it: sprinting, jumping now and then like a player in a hurry
+                in.sprint = true;
+                if (bot.body().onGround() && r.nextDouble() < 0.3) in.jump = true;
+            }
             return;
         }
         switch (state) {
             case IDLE -> idle(p);
             case AFK -> {
                 standStill(in);
-                look(p, in);
-                fidget(in);
+                if (afkStill) {
+                    // really away: the head stays where it was
+                    in.yaw = Angles.approach(in.yaw, lookYaw, 6f);
+                    in.pitch = in.pitch + Math.max(-4f, Math.min(4f, lookPitch - in.pitch));
+                } else {
+                    look(p, in);
+                    fidget(in);
+                }
                 if (stateTicks > until) set(State.IDLE, 0);
             }
             case FARM -> {
@@ -232,8 +272,11 @@ public final class Brain {
                     lookYaw = pt.yaw() + (r.nextFloat() - 0.5f) * 40f;
                 });
             }
-            case WANDER -> wander(p, rule);
+            case WANDER -> {
+                if (!visitNpc(p)) wander(p, rule);
+            }
             default -> {
+                if (visitNpc(p)) return;
                 Points.Point pt = plugin.points().random(p.getWorld().getName(), Points.Type.AFK, r);
                 if (pt != null && pt.location(p.getWorld()).distanceSquared(p.getLocation()) > 9) {
                     set(State.GOTO, 0);
@@ -354,6 +397,11 @@ public final class Brain {
 
     /** Runs away from {@code from} for a while (low health, hit where it does not fight). */
     public void flee(Location from, int seconds) {
+        flee(from, seconds, false);
+    }
+
+    /** {@code fromPlayer}: hit by a player: runs sprinting and jumping, and mostly keeps running when hit again. */
+    public void flee(Location from, int seconds, boolean fromPlayer) {
         Player p = bot.player();
         Location me = p.getLocation();
         double dx = me.getX() - from.getX(), dz = me.getZ() - from.getZ();
@@ -362,6 +410,8 @@ public final class Brain {
         Location to = plugin.pathfinder().randomSpot(away, 5, r);
         stopNav();
         set(State.FLEE, seconds * 20);
+        fleeJump = fromPlayer;
+        fleeFromPlayer = fromPlayer;
         if (to != null) goTo(to, 2.0, null, null);
     }
 
@@ -506,7 +556,7 @@ public final class Brain {
     /** Looks at someone near now and then, else around; turns the head like a hand on a mouse. */
     void look(Player p, Input in) {
         if (--nextLook <= 0) {
-            nextLook = 20 + r.nextInt(80);
+            nextLook = 40 + r.nextInt(140);
             lookAt = null;
             if (r.nextDouble() < 0.6) lookAt = nearestPlayer(p, cfg().lookRadius);
             if (lookAt == null) {
@@ -540,11 +590,45 @@ public final class Brain {
         return best;
     }
 
-    /** Small things a person does while waiting: a jump, a sneak, a swing. */
+    /** Small things a person does while waiting (a jump, a short crouch, a swing): at most a couple per stay. */
     private void fidget(Input in) {
+        if (sneakTicks > 0) {
+            sneakTicks--;
+            in.sneak = true;
+            return;
+        }
+        if (fidgets <= 0) return;
         double x = r.nextDouble();
-        if (x < 0.002) in.jump = true;
-        else if (x < 0.004) in.sneak = true;
-        else if (x < 0.005) bot.body().swing();
+        if (x < 0.0006) {
+            in.jump = true;
+            fidgets--;
+        } else if (x < 0.0010) {
+            sneakTicks = 10 + r.nextInt(30);
+            fidgets--;
+        } else if (x < 0.0016) {
+            bot.body().swing();
+            fidgets--;
+        }
+    }
+
+    /** Walks up to an NPC near (shop, warp...), stops a few blocks off facing it and stays a while. */
+    private boolean visitNpc(Player p) {
+        if (r.nextDouble() >= cfg().npcVisitChance) return false;
+        com.dex.genbots.world.NpcSpots.Spot s = plugin.npcs().near(p.getLocation(), cfg().npcRadius, r);
+        if (s == null) return false;
+        Location npc = s.location(p.getWorld());
+        if (npc.distanceSquared(p.getLocation()) < 9) return false;
+        Location to = plugin.pathfinder().randomSpot(npc, 3, r);
+        if (to == null || to.distanceSquared(npc) < 2.0) return false;
+        set(State.GOTO, 0);
+        goTo(to, 1.2, null, () -> {
+            set(State.AFK, cfg().afkSeconds.roll(r) * 20);
+            Location eye = bot.player().getEyeLocation();
+            lookYaw = Angles.yawTo(eye.getX(), eye.getZ(), npc.getX(), npc.getZ());
+            lookPitch = Angles.pitchTo(npc.getX() - eye.getX(), npc.getY() + 1.5 - eye.getY(), npc.getZ() - eye.getZ());
+            afkStill = r.nextDouble() < 0.6;
+            nextLook = 60 + r.nextInt(120);
+        });
+        return true;
     }
 }

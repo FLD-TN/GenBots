@@ -102,6 +102,12 @@ public final class Settings {
     public final int maxBotsPerPlayer;
     public final double botTargetWeight;
     public final double skill;
+    public final double fleeOnHitChance;
+    public final int hitDelayTicks;
+    public final double streakMiss;
+    public final double afkStillChance;
+    public final double npcVisitChance;
+    public final int npcRadius;
     public final List<Persona> personas = new ArrayList<>();
 
     public Settings(Cfg c) {
@@ -163,7 +169,14 @@ public final class Settings {
         restSeconds = Range.of(c, "combat.rest-seconds", 5, 20);
         maxBotsPerPlayer = Math.max(0, c.integer("combat.max-bots-per-player", 2));
         botTargetWeight = Math.max(0, c.num("combat.bot-target-weight", 1.5));
-        skill = Math.max(0.2, Math.min(1.5, c.num("combat.skill", 0.7)));
+        // owner 08/12: 20% easier than 0.7
+        skill = Math.max(0.2, Math.min(1.5, c.num("combat.skill", 0.56)));
+        fleeOnHitChance = Math.max(0, Math.min(1, c.num("combat.flee-on-hit-chance", 0.5)));
+        hitDelayTicks = Math.max(0, c.integer("combat.hit-back-delay-ticks", 10));
+        streakMiss = Math.max(0, c.num("combat.streak-miss", 0.2));
+        afkStillChance = Math.max(0, Math.min(1, c.num("afk.still-chance", 0.5)));
+        npcVisitChance = Math.max(0, Math.min(1, c.num("npc-visit.chance", 0.3)));
+        npcRadius = Math.max(4, c.integer("npc-visit.radius", 60));
         for (String id : c.keys("combat.personas")) {
             personas.add(Persona.of(id, c.section("combat.personas." + id), skill));
         }
