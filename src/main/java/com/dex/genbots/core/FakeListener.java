@@ -16,10 +16,10 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 final class FakeListener extends ServerGamePacketListenerImpl {
 
     private volatile int ping;
-    private final Runnable onKick;
+    private final java.util.function.Consumer<String> onKick;
 
     FakeListener(MinecraftServer server, Connection connection, ServerPlayer player, CommonListenerCookie cookie,
-            int ping, Runnable onKick) {
+            int ping, java.util.function.Consumer<String> onKick) {
         super(server, connection, player, cookie);
         this.ping = ping;
         this.onKick = onKick;
@@ -40,12 +40,21 @@ final class FakeListener extends ServerGamePacketListenerImpl {
 
     @Override
     public void disconnect(DisconnectionDetails details) {
-        onKick.run();
+        onKick.accept(reason(details) + " (" + Body.caller() + ")");
     }
 
     @Override
     public void onDisconnect(DisconnectionDetails details) {
-        onKick.run();
+        onKick.accept("connection closed: " + reason(details) + " (" + Body.caller() + ")");
+    }
+
+    private static String reason(DisconnectionDetails d) {
+        try {
+            return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                    .serialize(io.papermc.paper.adventure.PaperAdventure.asAdventure(d.reason()));
+        } catch (Throwable t) {
+            return String.valueOf(d.reason());
+        }
     }
 
     /** What the client says once it has drawn the world: until then the player cannot be hurt. */

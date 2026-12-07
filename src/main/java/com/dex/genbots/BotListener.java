@@ -55,6 +55,21 @@ final class BotListener implements Listener {
         if (GenBotsApi.isBot(p) && !plugin.settings().quitMessage) e.quitMessage(null);
     }
 
+    /** A kick before the bot's own listener is in place (during the join): who and why, for the log. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onKick(org.bukkit.event.player.PlayerKickEvent e) {
+        if (!GenBotsApi.isBot(e.getPlayer())) return;
+        String who = StackWalker.getInstance().walk(s -> s.map(StackWalker.StackFrame::getClassName)
+                .filter(c -> !c.startsWith("com.dex.genbots.") && !c.startsWith("net.minecraft.")
+                        && !c.startsWith("org.bukkit.") && !c.startsWith("io.papermc.") && !c.startsWith("java.")
+                        && !c.startsWith("jdk.") && !c.startsWith("com.destroystokyo.") && !c.startsWith("io.netty.")
+                        && !c.startsWith("sun."))
+                .findFirst().orElse("server"));
+        plugin.getLogger().warning("Bot " + e.getPlayer().getName() + " kicked (" + e.getCause() + "): "
+                + PlainTextComponentSerializer.plainText().serialize(e.reason()) + " by " + who
+                + (e.isCancelled() ? " [cancelled]" : ""));
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHit(EntityDamageByEntityEvent e) {
         if (!(e.getEntity() instanceof Player victim)) return;

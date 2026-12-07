@@ -250,8 +250,9 @@ public final class BotManager {
             bots.put(id, bot);
             basePing.put(id, ping);
             pending.remove(low);
-            body.place(() -> {
+            body.place(why -> {
                 // kicked (another plugin, the same name logging in): leave next tick
+                plugin.getLogger().warning("Bot " + name + " was kicked: " + why);
                 if (!plugin.isEnabled()) return;
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     Bot b = bots.get(id);
@@ -259,6 +260,7 @@ public final class BotManager {
                 });
             });
             if (!body.placed() || !p.isOnline()) {
+                plugin.getLogger().warning("Bot " + name + " left during its join (see the kick line above)");
                 forget(bot);
                 return;
             }

@@ -102,9 +102,12 @@ public final class Body {
     }
 
     /** Joins the server: PlayerJoinEvent, TAB, the online count. */
-    public void place(Runnable onKick) {
+    public void place(java.util.function.Consumer<String> onKick) {
         if (placed) return;
         placed = true;
+        String via = ViaSession.prepare(connection.channel, entity.getUUID(), entity.getScoreboardName(),
+                "genbots_discard");
+        if (via != null) LOG.warning("ViaVersion session for bot " + entity.getScoreboardName() + " failed: " + via);
         playerList.placeNewPlayer(connection, entity, cookie);
         listener = new FakeListener(server, connection, entity, cookie, ping, onKick);
         entity.connection = listener;
@@ -314,7 +317,18 @@ public final class Body {
         } catch (Throwable t) {
             LOG.log(Level.WARNING, "Bot " + entity.getScoreboardName() + " did not leave cleanly", t);
         } finally {
+            ViaSession.release(entity.getUUID());
             connection.close();
         }
+    }
+
+    /** The first plugin class on the stack (who kicked a bot), for the log. */
+    static String caller() {
+        return StackWalker.getInstance().walk(s -> s.map(f -> f.getClassName())
+                .filter(c -> !c.startsWith("com.dex.genbots.") && !c.startsWith("net.minecraft.")
+                        && !c.startsWith("org.bukkit.") && !c.startsWith("io.papermc.") && !c.startsWith("java.")
+                        && !c.startsWith("jdk.") && !c.startsWith("com.destroystokyo.") && !c.startsWith("io.netty.")
+                        && !c.startsWith("ca.spottedleaf.") && !c.startsWith("sun."))
+                .findFirst().orElse("server"));
     }
 }
