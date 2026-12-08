@@ -224,7 +224,7 @@ gear:
   bag:
     generators-chance: 0.6
     # Generators trong túi: từ bậc thấp nhất tới bậc này (id hoặc tên)
-    max-generator: jungle
+    max-generator: ocean
     core-chance: 0.3
     protection-chance: 0.5
     arrows-chance: 0.5

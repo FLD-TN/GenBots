@@ -23,7 +23,7 @@ import org.bukkit.inventory.meta.ItemMeta;
  * <ul>
  * <li>on join the same kit a player gets on respawn (leather + stone sword + food; GenKits gives it on each respawn);
  * now and then an iron or diamond set or piece instead (rare);</li>
- * <li>a random bag: a few Generators (Flint up to Jungle), sometimes a cube core, protection blocks, arrows,
+ * <li>a random bag: a few Generators (Flint up to Ocean), sometimes a cube core, protection blocks, arrows,
  * food;</li>
  * <li>{@link #equipBest}: wears the best armour it has and holds the best weapon (after picking loot up);</li>
  * <li>{@link #needsRepair} / {@link #repair}: gear at or below 70% durability is repaired in code, out of combat;
@@ -43,7 +43,7 @@ public final class Gear {
     private double diamondSet = 0.04;
     private double piece = 0.2;
     private double generatorsChance = 0.6;
-    private String maxGenerator = "jungle";
+    private String maxGenerator = "ocean";
     private double coreChance = 0.3;
     private double protectionChance = 0.5;
     private double arrowsChance = 0.5;
@@ -56,7 +56,7 @@ public final class Gear {
         diamondSet = c.num("gear.diamond-set-chance", 0.04);
         piece = c.num("gear.upgrade-piece-chance", 0.2);
         generatorsChance = c.num("gear.bag.generators-chance", 0.6);
-        maxGenerator = c.str("gear.bag.max-generator", "jungle").trim().toLowerCase(java.util.Locale.ROOT);
+        maxGenerator = c.str("gear.bag.max-generator", "ocean").trim().toLowerCase(java.util.Locale.ROOT);
         coreChance = c.num("gear.bag.core-chance", 0.3);
         protectionChance = c.num("gear.bag.protection-chance", 0.5);
         arrowsChance = c.num("gear.bag.arrows-chance", 0.5);

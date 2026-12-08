@@ -16,3 +16,5 @@ rotation.back-chance: 0.5
 rotation.leave-chance: 0.3
 worlds.Outpost2.behaviour.farm: 60
 worlds.Outpost2.behaviour.afk: 10
+# 09/12/2026: Generators trong túi BOT cao nhất là Ocean (trước: Jungle).
+gear.bag.max-generator: jungle
