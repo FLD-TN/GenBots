@@ -332,3 +332,23 @@ lobby-count:
   roster: true
   # true = vẫn gửi dù LeDatClone-Backend đang bật Redis (hai bên sẽ ghi đè nhau, không nên)
   ignore-ledatclone-redis: false
+
+# Người chơi ảo chỉ để hiển thị (owner 08/12): có tên trong tab, được tính vào số người ở danh sách server, sảnh
+# (cùng BOT, qua lobby-count) và %genbots_online%, nhưng không có nhân vật trong game, không chat, không có trong /list.
+# Vào / ra dần theo thời gian như người chơi. Số lượng nhân theo population.hourly như BOT (follow-hours).
+# Placeholder: %genbots_online% (người thật + BOT + ảo), %genbots_real%, %genbots_bots%, %genbots_ghosts%
+# Kiểm tra: /gb ghosts
+ghosts:
+  enabled: true
+  # số người ảo muốn có (0 = tắt)
+  count: 0
+  follow-hours: true
+  # mỗi người ảo online bao lâu rồi thoát (người khác vào thay), phút
+  online-minutes: [30, 180]
+  # tối đa bao nhiêu người vào / ra mỗi lần thay đổi (khoảng 1-2 phút một lần)
+  max-change-per-minute: 1
+  # tên hiện trong tab (%name%); nên giống tên người chơi rank mặc định trong TAB
+  tab-name: '&f%name%'
+  # thông báo vào / ra trong chat (%player%), trống = không báo
+  join-message: ''
+  quit-message: ''

@@ -62,6 +62,7 @@ public final class LobbyCount {
     private volatile long lastSentAt;
     private volatile int lastReal;
     private volatile int lastBots;
+    private volatile int lastGhosts;
     private volatile String serverId = "";
 
     public LobbyCount(GenBotsPlugin plugin) {
@@ -106,13 +107,19 @@ public final class LobbyCount {
         for (Player p : Bukkit.getOnlinePlayers()) if (!GenBotsApi.isBot(p)) real++;
         List<Bot> bots = new ArrayList<>();
         for (Bot b : plugin.manager().bots()) if (b.body().placed()) bots.add(b);
+        List<Ghosts.Ghost> ghosts = plugin.ghosts() == null ? List.of() : plugin.ghosts().list();
         Snap s = new Snap(real, bots);
         List<String[]> names = new ArrayList<>();
-        if (roster) for (Bot b : bots) names.add(new String[] {b.uuid().toString(), b.name()});
+        if (roster) {
+            for (Bot b : bots) names.add(new String[] {b.uuid().toString(), b.name()});
+            for (Ghosts.Ghost g : ghosts) names.add(new String[] {g.uuid().toString(), g.name()});
+        }
+        int fake = bots.size() + ghosts.size();
+        lastGhosts = ghosts.size();
         busy = true;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
-                publish(t, s.real(), s.bots().size(), names);
+                publish(t, s.real(), fake, names);
             } finally {
                 busy = false;
             }
@@ -315,7 +322,7 @@ public final class LobbyCount {
         List<String> o = new ArrayList<>();
         o.add("&7Đếm số sảnh (Redis): &f" + state);
         o.add("&7Mã máy chủ: &f" + (serverId.isBlank() ? "-" : serverId) + " &8- &7gửi danh sách tên: &f" + (roster ? "có" : "không"));
-        o.add("&7Lần gửi cuối: người thật &f" + lastReal + " &7+ BOT &f" + lastBots + " &8- &7"
+        o.add("&7Lần gửi cuối: người thật &f" + lastReal + " &7+ BOT &f" + (lastBots - lastGhosts) + " &7+ ảo &f" + lastGhosts + " &8- &7"
                 + (lastSentAt == 0 ? "chưa gửi" : ((System.currentTimeMillis() - lastSentAt) / 1000) + " giây trước"));
         o.add("&7Đã gửi: &a" + sent + " &8- &7lỗi: &c" + failed + (lastError.isBlank() ? "" : " &8- &c" + lastError));
         return o;

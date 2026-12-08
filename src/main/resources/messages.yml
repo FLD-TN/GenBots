@@ -12,7 +12,7 @@ help:
   - '&f/gb on &8| &f/gb off &8- &7bật / tắt BOT (BOT ra dần)'
   - '&f/gb setcount <số> &8- &7số BOT online'
   - '&f/gb kick <tên|all> &8- &7cho BOT thoát ngay'
-  - '&f/gb list &8| &f/gb clans &8| &f/gb chatgames [force] &8| &f/gb lobby &8| &f/gb info <bot> &8| &f/gb tp <bot>'
+  - '&f/gb list &8| &f/gb clans &8| &f/gb chatgames [force] &8| &f/gb lobby &8| &f/gb ghosts &8| &f/gb info <bot> &8| &f/gb tp <bot>'
   - '&f/gb point add <tên> [farm|afk|walk] &8| &fremove &8| &flist &8- &7điểm BOT tới (đứng tại chỗ)'
   - '&f/gb zone pos1 &8| &fpos2 &8| &fadd <tên> [avoid|safe] &8| &fremove &8| &flist &8- &7vùng cấm / vùng không đánh'
   - '&f/gb route record <tên> &8| &fstop &8| &flist &8| &fremove &8| &ftest <tên> <bot> &8- &7đường parkour mẫu'

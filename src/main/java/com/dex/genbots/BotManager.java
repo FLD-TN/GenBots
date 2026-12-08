@@ -181,6 +181,7 @@ public final class BotManager {
             String low = n.toLowerCase(Locale.ROOT);
             if (pending.contains(low) || bot(n) != null || Bukkit.getPlayerExact(n) != null) continue;
             if (Bukkit.getPlayer(NamePool.offlineUuid(n)) != null) continue;
+            if (plugin.ghosts() != null && plugin.ghosts().has(n)) continue;
             Long left = lastLeft.get(low);
             if (left != null && now - left < cooldown) continue;
             return n;

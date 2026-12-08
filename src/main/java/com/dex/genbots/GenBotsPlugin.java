@@ -40,6 +40,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     private com.dex.genbots.play.ChatGames chatGames;
     private com.dex.genbots.play.DropCleaner drops;
     private com.dex.genbots.net.LobbyCount lobby;
+    private com.dex.genbots.net.Ghosts ghosts;
 
     @Override
     public void onEnable() {
@@ -58,6 +59,15 @@ public final class GenBotsPlugin extends JavaPlugin {
         drops = new com.dex.genbots.play.DropCleaner(this);
         getServer().getPluginManager().registerEvents(drops, this);
         lobby = new com.dex.genbots.net.LobbyCount(this);
+        ghosts = new com.dex.genbots.net.Ghosts(this);
+        getServer().getPluginManager().registerEvents(ghosts, this);
+        if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            try {
+                new com.dex.genbots.net.PapiHook(this).register();
+            } catch (Throwable t) {
+                getLogger().warning("PlaceholderAPI: " + t);
+            }
+        }
         reload();
         getServer().getPluginManager().registerEvents(new BotListener(this), this);
         GbCommand cmd = new GbCommand(this);
@@ -85,6 +95,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (lobby != null) lobby.stop();
+        if (ghosts != null) ghosts.stop();
         if (manager != null) manager.removeAll();
         if (learner != null) learner.save();
         if (chat != null) {
@@ -104,6 +115,7 @@ public final class GenBotsPlugin extends JavaPlugin {
         if (chatGames != null) chatGames.load(config);
         if (drops != null) drops.load(config);
         if (lobby != null) lobby.load(config);
+        if (ghosts != null) ghosts.load(config);
         if (learner != null) learner.configure(config.bool("learn.enabled", true), config.integer("learn.min-samples", 5000));
         settings = new Settings(config);
         messages = new Messages(Cfg.load(this, "messages.yml"));
@@ -181,6 +193,10 @@ public final class GenBotsPlugin extends JavaPlugin {
 
     public com.dex.genbots.net.LobbyCount lobby() {
         return lobby;
+    }
+
+    public com.dex.genbots.net.Ghosts ghosts() {
+        return ghosts;
     }
 
     public BotManager manager() {

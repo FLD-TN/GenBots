@@ -15,7 +15,7 @@ import org.bukkit.entity.Player;
 /** {@code /gb}: staff commands of GenBots. */
 final class GbCommand implements TabExecutor {
 
-    private static final List<String> SUBS = List.of("on", "off", "setcount", "kick", "list", "clans", "chatgames", "lobby", "tp", "info", "point",
+    private static final List<String> SUBS = List.of("on", "off", "setcount", "kick", "list", "clans", "chatgames", "lobby", "ghosts", "tp", "info", "point",
             "zone", "route", "combat", "chatevent", "chat", "learn", "reload");
 
     private final GenBotsPlugin plugin;
@@ -96,6 +96,9 @@ final class GbCommand implements TabExecutor {
                             .append(b.role().label()).append(")");
                 }
                 if (sb.length() > 0) msg(s, "list-line", "bots", sb.toString());
+            }
+            case "ghosts" -> {
+                for (String l : plugin.ghosts().status()) s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', l));
             }
             case "lobby" -> {
                 for (String l : plugin.lobby().status()) s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', l));
