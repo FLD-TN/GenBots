@@ -83,6 +83,13 @@ public final class HelperAi {
     private BukkitTask announceTask;
     private int announceAt;
     private boolean log = true;
+    private boolean faqFirst = true;
+    private int faqMaxWords = 10;
+    private int faqMinScore = 2;
+    private List<String> complexWords = List.of();
+    private long cacheMs = 30 * 60_000L;
+    /** Normalized first questions -> Gemini's answer (not personal), so the same question costs one call. */
+    private final Map<String, Turn> cache = new ConcurrentHashMap<>();
     private String context = "";
     private String about = "";
     private String extraRules = "";
@@ -171,6 +178,17 @@ public final class HelperAi {
         joinHintDelay = Math.max(0, c.integer("helper.join-hint.delay-seconds", 10)) * 20;
         announce = c.list("helper.announce.lines");
         log = c.bool("helper.log", true);
+        faqFirst = c.bool("helper.faq-first.enabled", true);
+        faqMaxWords = Math.max(1, c.integer("helper.faq-first.max-words", 10));
+        faqMinScore = Math.max(1, c.integer("helper.faq-first.min-score", 2));
+        List<String> cw = new ArrayList<>();
+        for (String w : c.list("helper.faq-first.complex-words")) {
+            String t = normalize(w);
+            if (!t.isEmpty()) cw.add(t);
+        }
+        complexWords = cw;
+        cacheMs = Math.max(0, c.integer("helper.cache-minutes", 30)) * 60_000L;
+        cache.clear();
         List<String> b = new ArrayList<>();
         for (String w : c.list("ai.blocked-words")) b.add(w.toLowerCase(Locale.ROOT));
         blocked = b;
@@ -312,6 +330,24 @@ public final class HelperAi {
             else if (ai.hasKey()) sent.addLast(now);
         }
         lastAsk.put(pid, now);
+        // cheap first: an easy question the faq covers well, or the same question Gemini answered lately
+        String norm = normalize(question);
+        if (faqFirst && easy(norm, pid, now)) {
+            Faq f = bestFaq(norm);
+            if (f != null && score(f, norm) >= faqMinScore) {
+                writeLog(from, mode, question, f.answer(), "faq");
+                deliver(from, f.answer(), mode == Mode.COMMAND);
+                return;
+            }
+        }
+        Turn hit = cacheMs > 0 && !hasHistory(pid, now) ? cache.get(norm) : null;
+        if (hit != null && now - hit.at() <= cacheMs) {
+            remember(pid, question, hit.answer());
+            writeLog(from, mode, question, hit.answer(), "cache");
+            deliver(from, hit.answer(), mode == Mode.COMMAND);
+            return;
+        }
+        boolean firstTurn = !hasHistory(pid, now);
         if (!ai.hasKey() || capped) {
             // no AI now: keyword answers, or a "busy" line for direct questions
             fallback(from, question, mode, capped ? waitMs : 0, capped ? "limit" : "no-key");
@@ -343,6 +379,10 @@ public final class HelperAi {
                     else writeLog(from, mode, question, "(bỏ qua)", "skip");
                     return;
                 }
+                if (firstTurn && !got.personal() && cacheMs > 0) {
+                    if (cache.size() > 500) cache.values().removeIf(t -> System.currentTimeMillis() - t.at() > cacheMs);
+                    if (cache.size() <= 500) cache.put(norm, new Turn(question, got.text(), System.currentTimeMillis()));
+                }
                 remember(pid, question, got.text());
                 writeLog(from, mode, question, got.text(), got.personal() ? "ai-private" : "ai");
                 deliver(from, got.text(), got.personal() || mode == Mode.COMMAND);
@@ -363,18 +403,49 @@ public final class HelperAi {
     }
 
     private String faqAnswer(String question) {
-        String q = " " + normalize(question) + " ";
+        Faq best = bestFaq(normalize(question));
+        return best == null ? null : best.answer();
+    }
+
+    /** The faq entry with the highest score for a normalized question, null when none matches. */
+    private Faq bestFaq(String norm) {
         Faq best = null;
-        int bestHits = 0;
+        int bestScore = 0;
         for (Faq f : faq) {
-            int hits = 0;
-            for (String k : f.keywords()) if (q.contains(" " + k + " ") || q.contains(" " + k)) hits++;
-            if (hits > bestHits) {
+            int sc = score(f, norm);
+            if (sc > bestScore) {
                 best = f;
-                bestHits = hits;
+                bestScore = sc;
             }
         }
-        return best == null ? null : best.answer();
+        return best;
+    }
+
+    /** Each keyword found counts its number of words: "kiem tien" (2) says more than "tien" (1). */
+    private static int score(Faq f, String norm) {
+        String q = " " + norm + " ";
+        int sc = 0;
+        for (String k : f.keywords()) if (q.contains(" " + k + " ")) sc += k.split(" ").length;
+        return sc;
+    }
+
+    /**
+     * An easy question the faq may answer without Gemini: short, one question, no reasoning / comparison / own-data
+     * words, and not a follow-up of a talk with Gemini a moment ago.
+     */
+    private boolean easy(String norm, UUID pid, long now) {
+        if (norm.isEmpty() || norm.split(" ").length > faqMaxWords) return false;
+        String q = " " + norm + " ";
+        for (String w : complexWords) if (q.contains(" " + w + " ")) return false;
+        Deque<Turn> d = history.get(pid);
+        return d == null || d.isEmpty() || now - d.peekLast().at() > 90_000L;
+    }
+
+    private boolean hasHistory(UUID pid, long now) {
+        Deque<Turn> d = history.get(pid);
+        if (d == null) return false;
+        for (Turn t : d) if (now - t.at() <= historyMs) return true;
+        return false;
     }
 
     private void deliver(Player asker, String answer, boolean privately) {

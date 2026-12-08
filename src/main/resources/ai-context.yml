@@ -55,32 +55,40 @@ server-info:
   tuần mùa: '%genpvp_week%'
   tuần mới sau: '%genpvp_next_week_in%'
 
-# Trả lời dự phòng khi không có api-key, Gemini lỗi hoặc quá giới hạn: câu hỏi chứa nhiều từ khóa nhất
-# (so không dấu) thì dùng câu đó. Không khớp: câu "busy" trong chat.yml (câu tự trả lời thì im lặng).
+# Câu trả lời có sẵn, dùng khi:
+# - câu hỏi dễ và khớp đủ điểm (helper.faq-first trong chat.yml): trả lời ngay, không gọi AI;
+# - không có api-key, AI lỗi hoặc quá giới hạn: dùng câu khớp nhiều nhất.
+# Từ khóa viết không dấu, chữ thường. Thêm càng nhiều câu hay hỏi (xem data/helper-log.txt) càng đỡ tốn AI.
 faq:
+  chao:
+    keywords: [hello helper, hi helper, chao helper, xin chao, chao ban, alo]
+    answer: 'Chào bạn! Cần gì về GenPvP cứ hỏi mình nha, vd: kiếm tiền sao, cứ điểm mở mấy giờ.'
+  cam-on:
+    keywords: [cam on, thank, thanks, tks, thank you, cam on nha]
+    answer: 'Không có gì nha, chơi vui vẻ!'
   bat-dau:
-    keywords: [choi sao, cach choi, nguoi moi, moi choi, bat dau, huong dan, newbie]
+    keywords: [choi sao, cach choi, choi ntn, choi nhu nao, choi the nao, nguoi moi, moi choi, bat dau, huong dan, newbie, k bt choi, ko biet choi]
     answer: 'Người mới gõ /huongdan để được hướng dẫn từng bước và nhận quà, mọi thứ khác nằm trong /menu nha.'
   kiem-tien:
-    keywords: [kiem tien, tien, money, ban do, sell]
+    keywords: [kiem tien, kiem money, lam giau, ban do, ban sao, sell, tien]
     answer: 'Đặt Generators trong cube của bang, nó rơi đồ, cầm đồ chuột phải hoặc /sell để bán (/sell all bán cả túi).'
   generators:
-    keywords: [generators, generator, gen, mua gen, dat gen]
+    keywords: [mua gen, dat gen, mua generators, dat generators, generators o dau, gen o dau, generators, gen]
     answer: 'Mua Generators trong /menu mục shop rồi đặt trong cube bang bạn, Generators càng xịn càng nhiều tiền.'
   warzone:
-    keywords: [warzone, cu diem, outpost, bloodpeak, ironwall, goldrush, lifespring]
+    keywords: [warzone o dau, di warzone, cu diem, cu diem mo, outpost, bloodpeak, ironwall, goldrush, lifespring, warzone]
     answer: 'Gõ /warp warzone. 4 Cứ Điểm mở lúc 12h và 21h mỗi ngày, bang giữ % cao nhất thì chiếm được.'
   raid:
-    keywords: [raid, eotw, hoa binh, khien, shield]
+    keywords: [khi nao raid, luc nao raid, raid duoc, hoa binh, eotw, raid, khien, shield]
     answer: 'Chỉ raid được trong EOTW từ Thứ bảy 22h tới Chủ nhật 22h, ngày thường vẫn PvP nhưng không raid.'
   bang:
-    keywords: [bang, clan, bang hoi, sethome, core]
+    keywords: [tao bang, vao bang, bang hoi, clan, sethome, dat core, core]
     answer: 'Tạo hoặc vào bang trong /menu, đặt core để chiếm cube, rồi /clan sethome để về căn cứ.'
   newbie:
-    keywords: [bao ve, newbie off, khong danh duoc]
+    keywords: [bao ve, newbie off, khong danh duoc, k danh dc, ko danh duoc]
     answer: 'Người mới được bảo vệ 30 phút online, muốn đánh nhau sớm thì gõ /newbie off.'
   admin:
-    keywords: [admin, bug, loi, mat do, report, bao cao]
+    keywords: [mat do, bi bug, bao cao, report, admin, bug, loi]
     answer: 'Vụ này cần admin xử lý, bạn liên hệ admin nha.'
 
 # Luật thêm cho AI (tùy chọn), vd: '- khi được hỏi mua rank thì bảo vào /store'

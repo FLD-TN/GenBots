@@ -115,6 +115,19 @@ helper:
   history-turns: 4
   history-minutes: 5
   log: true
+  # Tiết kiệm lượt gọi AI: câu hỏi DỄ thì trả lời bằng faq trong ai-context.yml, không gọi AI.
+  # Dễ = tối đa max-words từ, không có từ "cần suy nghĩ" (complex-words), không phải hỏi tiếp ngay sau 1 câu AI,
+  # và khớp faq đủ điểm (mỗi từ khóa khớp được số điểm = số chữ của nó: "kiem tien" = 2, "tien" = 1).
+  faq-first:
+    enabled: true
+    max-words: 10
+    min-score: 2
+    complex-words: [tai sao, vi sao, sao lai, so sanh, khac gi, khac nhau, co nen, nen chon, nen mua, nen lam,
+      tot hon, loi hon, neu, thi sao, cua toi, cua minh, cua tao, cua tui, toi co, minh co, tao co, tui co,
+      bao nhieu, con bao lau, hien tai, bay gio, luc nay, giai thich, chi tiet, tu van, chien thuat, meo]
+  # câu hỏi giống hệt (so không dấu) AI đã trả lời trong X phút thì dùng lại, không gọi AI. 0 = tắt.
+  # Câu trả lời thông tin riêng không bao giờ được dùng lại.
+  cache-minutes: 30
   # tự trả lời người KHÔNG biết cách gọi: câu chat có các cụm dưới đây (so không dấu, không phân biệt hoa thường;
   # có dấu hay không dấu đều khớp) mà sau X giây không ai khác chat. AI tự bỏ qua câu không phải hỏi về server.
   # Mỗi người tự trả lời 1 lần mỗi Y giây.
