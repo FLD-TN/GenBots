@@ -306,3 +306,20 @@ drops:
   bot-item-seconds: 60
   max-near: 40
   near-radius: 24
+
+# Đếm BOT vào số người ở sảnh (owner 08/12, B132). Velocity của LeDatClone chỉ cộng số "ảo" của mỗi server,
+# nên GenBots tự ghi số BOT lên Redis theo đúng định dạng LeDatClone (thay cho LeDatClone-Backend trên server này).
+# Cần: LeDatClone-Backend/config/network.yml -> redis.enabled: false (vẫn giữ uri + server-id, GenBots đọc từ đó).
+# Kiểm tra: /gb lobby
+lobby-count:
+  enabled: true
+  # trống = đọc redis.uri trong LeDatClone-Backend/config/network.yml
+  redis-uri: ''
+  # trống = redis.server-id trong network.yml (genpvp)
+  server-id: ''
+  interval-seconds: 2
+  ttl-seconds: 15
+  # gửi kèm danh sách tên BOT (như LeDatClone gửi tên người ảo)
+  roster: true
+  # true = vẫn gửi dù LeDatClone-Backend đang bật Redis (hai bên sẽ ghi đè nhau, không nên)
+  ignore-ledatclone-redis: false
