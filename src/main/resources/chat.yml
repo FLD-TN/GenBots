@@ -1,4 +1,4 @@
-# GenBots - BOT chat bằng câu mẫu (không dùng AI).
+# GenBots - BOT chat: câu mẫu (lines), câu Gemini viết sẵn (ai) và trả lời bằng AI khi bị nhắc tên (ai-reply).
 # BOT chọn 1 câu theo việc vừa xảy ra, rồi gõ kiểu người chơi (không dấu, viết tắt, sai chính tả nhẹ, thêm ":v").
 # Câu bắt đầu bằng "/" là lệnh BOT gõ.
 # Biến: %player% (người liên quan), %killer% (người giết BOT), %world%, %event% (tên sự kiện của /gb chatevent).
@@ -77,6 +77,22 @@ ai:
   style: ''
   # câu có các từ này bị bỏ
   blocked-words: []
+
+# BOT trả lời bằng AI khi người chơi nhắc tên nó trong chat (hoặc /msg nó): đọc câu của người chơi, gửi lên Gemini
+# cùng thông tin server trong ai-context.yml, rồi trả lời. Dùng chung ai.api-key / ai.model ở trên (không cần ai.enabled).
+# Câu trả lời luôn có tag ở đầu để người chơi biết đây là AI (để trống = [AI]). Không phụ thuộc "enabled" ở đầu file.
+ai-reply:
+  enabled: false
+  tag: '[AI]'
+  # mỗi người chơi hỏi tối đa 1 câu mỗi X giây
+  player-cooldown-seconds: 6
+  # cả server tối đa X câu trả lời AI mỗi phút
+  max-per-minute: 10
+  # số ký tự tối đa của 1 câu trả lời
+  max-length: 150
+  # BOT nhớ X lượt hỏi đáp gần nhất với mỗi người, trong Y phút
+  history-turns: 4
+  history-minutes: 5
 
 lines:
   join:

@@ -160,6 +160,9 @@ final class BotListener implements Listener {
             return;
         }
         Bot b = plugin.manager().bot(a[1]);
-        if (b != null) plugin.chat().reply(b, p.getName());
+        if (b != null) {
+            String msg = String.join(" ", java.util.Arrays.copyOfRange(a, 2, a.length));
+            plugin.chat().reply(b, p, msg);
+        }
     }
 }

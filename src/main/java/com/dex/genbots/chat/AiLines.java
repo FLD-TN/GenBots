@@ -130,6 +130,11 @@ public final class AiLines {
     }
 
     /** {@code /gb chat refresh}: a new batch for every group now (async). */
+    /** An API key is set (AI replies need only that, not ai.enabled). */
+    boolean hasKey() {
+        return !apiKey.isEmpty();
+    }
+
     public boolean refreshNow() {
         if (!enabled || apiKey.isEmpty() || running) return false;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, this::refreshAll);
@@ -183,7 +188,7 @@ public final class AiLines {
      * The response body of the first model that answers. Busy answers (429, 500, 503) are tried again after 5, 15
      * and 30 seconds; a model Google no longer serves (404) is dropped and the next one is tried.
      */
-    private String call(String body) throws Exception {
+    String call(String body, boolean quick) throws Exception {
         String last = "no model";
         for (String model : models) {
             if (gone.contains(model)) continue;
@@ -195,7 +200,7 @@ public final class AiLines {
                     .header("x-goog-api-key", apiKey)
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
-            long[] waits = {5_000L, 15_000L, 30_000L};
+            long[] waits = quick ? new long[] {1_500L} : new long[] {5_000L, 15_000L, 30_000L};
             for (int attempt = 0; ; attempt++) {
                 HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
                 int code = res.statusCode();
@@ -258,7 +263,7 @@ public final class AiLines {
         gen.addProperty("temperature", 1.1);
         gen.addProperty("responseMimeType", "application/json");
         body.add("generationConfig", gen);
-        JsonObject root = JsonParser.parseString(call(body.toString())).getAsJsonObject();
+        JsonObject root = JsonParser.parseString(call(body.toString(), false)).getAsJsonObject();
         JsonArray cands = root.getAsJsonArray("candidates");
         if (cands == null || cands.isEmpty()) return List.of();
         JsonObject c0 = cands.get(0).getAsJsonObject().getAsJsonObject("content");
