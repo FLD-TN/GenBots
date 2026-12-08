@@ -92,6 +92,10 @@ public final class BotChat {
         }
         lines.clear();
         for (String k : c.keys("lines")) lines.put(k, c.list("lines." + k));
+        // groups added by a jar update: the bundled lines until the server file has its own
+        for (String k : new String[] {"clan-ask", "clan-reply", "clan-thanks", "clan-leave", "clan-base"}) {
+            if (!lines.containsKey(k)) lines.put(k, c.list("lines." + k));
+        }
         chance.clear();
         for (String k : c.keys("chance")) chance.put(k, c.num("chance." + k, 0));
         abbreviations.clear();

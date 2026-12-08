@@ -25,6 +25,7 @@ final class FakeConnection extends Connection {
     private final EmbeddedChannel embedded;
     private volatile Consumer<ClientboundSetEntityMotionPacket> motionSink = p -> { };
     private volatile boolean closed;
+    private volatile Consumer<String> chatSink = s -> { };
 
     FakeConnection(InetSocketAddress address) {
         super(PacketFlow.SERVERBOUND);
@@ -58,6 +59,11 @@ final class FakeConnection extends Connection {
         }
     }
 
+    /** Chat lines the server shows the bot (broadcasts, plugin messages), as plain text. */
+    void chatSink(Consumer<String> sink) {
+        this.chatSink = sink == null ? s -> { } : sink;
+    }
+
     void motionSink(Consumer<ClientboundSetEntityMotionPacket> sink) {
         this.motionSink = sink;
     }
@@ -67,6 +73,12 @@ final class FakeConnection extends Connection {
         if (closed || packet == null) return;
         if (packet instanceof ClientboundSetEntityMotionPacket motion) {
             motionSink.accept(motion);
+        } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat && !chat.overlay()) {
+            try {
+                chatSink.accept(chat.content().getString());
+            } catch (Throwable ignored) {
+                // a listener error must not break the server's send
+            }
         } else if (packet instanceof ClientboundBundlePacket bundle) {
             for (Packet<?> sub : bundle.subPackets()) {
                 if (sub instanceof ClientboundSetEntityMotionPacket motion) motionSink.accept(motion);

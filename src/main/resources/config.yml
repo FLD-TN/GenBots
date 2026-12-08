@@ -236,3 +236,29 @@ rotation:
   back-chance: 0.5
   leave-chance: 0.3
 
+
+# Bang hội của BOT (thật như người chơi: lên top, kiếm Xu, bị raid được).
+# BOT cần quyền genclans.create, tpa (thêm vào permissions ở trên nếu server khoá).
+clans:
+  enabled: true
+  # chance mỗi lượt quyết định (5 giây) của BOT chưa có bang: tự lập bang / hỏi vào bang khác
+  create-chance: 0.25
+  ask-chance: 0.6
+  max-members: 4
+  # bán kính tìm cube trống quanh BOT để chiếm làm căn cứ
+  base-radius: 160
+  leave-chance: 0.03
+  disband-chance: 0.02
+
+# Hoạt động: gen bản đồ, sự kiện (KOTH, Cứ Điểm, boss, Treasure), hòm tiếp tế.
+activities:
+  enabled: true
+  map-gens:
+    chance: 0.2
+    radius: 90
+  events:
+    # phần BOT trong world đi sự kiện (vào chiếm / đứng ngoài / nhìn rồi chạy)
+    share: 0.4
+  envoys:
+    # tối đa phần hòm mỗi đợt BOT được mở (hòm xa người chơi)
+    share: 0.2

@@ -35,6 +35,8 @@ public final class GenBotsPlugin extends JavaPlugin {
     private final com.dex.genbots.world.NpcSpots npcs = new com.dex.genbots.world.NpcSpots();
     private com.dex.genbots.learn.MoveLearner learner;
     private final com.dex.genbots.gear.Gear gear = new com.dex.genbots.gear.Gear();
+    private com.dex.genbots.social.ClanLife clans;
+    private com.dex.genbots.play.Activities activities;
 
     @Override
     public void onEnable() {
@@ -47,6 +49,8 @@ public final class GenBotsPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(learner, this);
         chat = new BotChat(this);
         manager = new BotManager(this);
+        clans = new com.dex.genbots.social.ClanLife(this);
+        activities = new com.dex.genbots.play.Activities(this);
         reload();
         getServer().getPluginManager().registerEvents(new BotListener(this), this);
         GbCommand cmd = new GbCommand(this);
@@ -87,6 +91,8 @@ public final class GenBotsPlugin extends JavaPlugin {
     public void reload() {
         Cfg config = Cfg.load(this, "config.yml");
         gear.load(config);
+        if (clans != null) clans.load(config);
+        if (activities != null) activities.load(config);
         if (learner != null) learner.configure(config.bool("learn.enabled", true), config.integer("learn.min-samples", 5000));
         settings = new Settings(config);
         messages = new Messages(Cfg.load(this, "messages.yml"));
@@ -148,6 +154,14 @@ public final class GenBotsPlugin extends JavaPlugin {
 
     public com.dex.genbots.world.NpcSpots npcs() {
         return npcs;
+    }
+
+    public com.dex.genbots.social.ClanLife clans() {
+        return clans;
+    }
+
+    public com.dex.genbots.play.Activities activities() {
+        return activities;
     }
 
     public BotManager manager() {

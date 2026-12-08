@@ -53,6 +53,11 @@ public final class AiLines {
         GROUPS.put("event-start", new String[] {"sự kiện %event% vừa bắt đầu, rủ mọi người đi", "%event%"});
         GROUPS.put("koth", new String[] {"KOTH (King Of The Hills) vừa mở, rủ đi chiếm", ""});
         GROUPS.put("outpost", new String[] {"cứ điểm vừa mở, rủ đi chiếm cứ điểm", ""});
+        GROUPS.put("clan-ask", new String[] {"chưa có bang hội, hỏi trong chat xem bang nào nhận thêm người", ""});
+        GROUPS.put("clan-reply", new String[] {"là chủ bang hội, nhận lời %player% vào bang, bảo tpa qua", "%player%"});
+        GROUPS.put("clan-thanks", new String[] {"vừa được %player% nhận vào bang hội, cảm ơn ngắn", "%player%"});
+        GROUPS.put("clan-leave", new String[] {"vừa rời bang hội, nói ngắn lý do (chán, muốn tự lập...)", ""});
+        GROUPS.put("clan-base", new String[] {"bang hội vừa chiếm được một cube làm căn cứ, rủ mọi người về xây", ""});
         GROUPS.put("pm", new String[] {"có người nhắn riêng, trả lời ngắn kiểu đang bận / ok / hỏi gì", ""});
     }
 

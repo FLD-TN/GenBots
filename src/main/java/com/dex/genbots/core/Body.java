@@ -295,6 +295,43 @@ public final class Body {
     }
 
     /** Left click on an entity: vanilla attack (cooldown, crits, sweep, knockback, events) and the arm swing. */
+    /** Chat lines shown to this bot, plain text (null: none). */
+    public void chatSink(java.util.function.Consumer<String> sink) {
+        connection.chatSink(sink);
+    }
+
+    /**
+     * Right click with the main hand item on a face of {@code against}, as the client's use-item-on packet does:
+     * places a block (BlockPlaceEvent and every plugin rule apply), opens a chest... True when it did something.
+     */
+    public boolean useOn(org.bukkit.block.Block against, org.bukkit.block.BlockFace face) {
+        if (!alive() || against == null) return false;
+        net.minecraft.core.Direction dir;
+        try {
+            dir = net.minecraft.core.Direction.valueOf(face.name());
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(against.getX(), against.getY(), against.getZ());
+        Vec3 hit = Vec3.atCenterOf(pos).add(dir.getStepX() * 0.5, dir.getStepY() * 0.5, dir.getStepZ() * 0.5);
+        net.minecraft.world.phys.BlockHitResult bhr = new net.minecraft.world.phys.BlockHitResult(hit, dir, pos, false);
+        var item = entity.getItemInHand(InteractionHand.MAIN_HAND);
+        var res = entity.gameMode.useItemOn(entity, entity.level(), item, InteractionHand.MAIN_HAND, bhr);
+        entity.swing(InteractionHand.MAIN_HAND, true);
+        return res.consumesAction();
+    }
+
+    /** Left click on a block (no breaking): what plugins see as a click (envoy crates, buttons on signs...). */
+    public void clickBlock(org.bukkit.block.Block block, org.bukkit.block.BlockFace face) {
+        if (!alive() || block == null) return;
+        CraftPlayer b = entity.getBukkitEntity();
+        org.bukkit.event.player.PlayerInteractEvent e = new org.bukkit.event.player.PlayerInteractEvent(b,
+                org.bukkit.event.block.Action.LEFT_CLICK_BLOCK, b.getInventory().getItemInMainHand(), block, face,
+                org.bukkit.inventory.EquipmentSlot.HAND);
+        Bukkit.getPluginManager().callEvent(e);
+        entity.swing(InteractionHand.MAIN_HAND, true);
+    }
+
     public void attack(Entity target) {
         if (!alive()) return;
         entity.syncEquipment();

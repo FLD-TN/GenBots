@@ -182,6 +182,7 @@ public final class Brain {
     }
 
     public void onDeath() {
+        cancelMission();
         stopNav();
         fighter.stop();
         begLeft = 0;
@@ -220,6 +221,7 @@ public final class Brain {
     }
 
     public void onWorldChanged() {
+        cancelMission();
         stopNav();
         fighter.stop();
         switchTo = null;
@@ -284,6 +286,12 @@ public final class Brain {
             case WANDER, GOTO, TEST -> {
                 Mover.Status s = tickNav();
                 if (s == Mover.Status.DONE) stuck = 0;
+                if (s == Mover.Status.FAILED && mission && state == State.GOTO) {
+                    // a leg failed: another spot on the way
+                    navFailsInRow++;
+                    nextLeg();
+                    return;
+                }
                 if (s != Mover.Status.RUNNING) {
                     if (state == State.TEST) set(State.AFK, 100);
                     else if (s == Mover.Status.FAILED) {
@@ -493,6 +501,7 @@ public final class Brain {
      * {@code fromPlayer}: hit by a player: mostly keeps running when hit again.
      */
     public void flee(Player threat, Location from, int seconds, boolean fromPlayer) {
+        cancelMission();
         stopNav();
         set(State.FLEE, seconds * 20);
         fleeJump = true;
@@ -628,6 +637,12 @@ public final class Brain {
         }
         if (maxX - minX > 1.5 || maxZ - minZ > 1.5) return false;
         trail.clear();
+        if (mission && state == State.GOTO) {
+            stopNav();
+            navFailsInRow++;
+            nextLeg();
+            return false;
+        }
         if (state == State.WANDER || state == State.GOTO) {
             stopNav();
             set(State.IDLE, 10 + r.nextInt(20));
@@ -831,6 +846,91 @@ public final class Brain {
             bot.body().swing();
             fidgets--;
         }
+    }
+
+    // ---- missions (clans, events, map gens: given by the managers) ----------------------------------------------
+
+    /** Fighting, running, begging, changing world, or on a mission: leave it alone. */
+    public boolean busy() {
+        return fighter.active() || state == State.FLEE || state == State.SWITCH || state == State.DEAD || begLeft > 0
+                || mission || bot.player().isDead();
+    }
+
+    private boolean mission;
+    private Location missionTo;
+    private double missionReach;
+    private Runnable missionDone;
+    private int missionLegs;
+
+    /**
+     * Walks to {@code to} however far: in legs of ~32 blocks along the way (each a path search), then runs
+     * {@code onArrive}. Gives up after 30 legs or 4 failed legs in a row (onArrive not run).
+     */
+    public void travel(Location to, double reach, Runnable onArrive) {
+        if (to.getWorld() != bot.player().getWorld()) return;
+        mission = true;
+        missionTo = to.clone();
+        missionReach = reach;
+        missionDone = onArrive;
+        missionLegs = 0;
+        navFailsInRow = 0;
+        nextLeg();
+    }
+
+    private int navFailsInRow;
+
+    private void nextLeg() {
+        Player p = bot.player();
+        if (!mission || missionTo == null || missionTo.getWorld() != p.getWorld() || ++missionLegs > 30 || navFailsInRow > 4) {
+            endMission(false);
+            return;
+        }
+        Location me = p.getLocation();
+        double d = me.distance(missionTo);
+        if (d <= Math.max(missionReach, 1.5)) {
+            endMission(true);
+            return;
+        }
+        Location leg = missionTo;
+        double legReach = missionReach;
+        if (d > 40) {
+            double k = 32 / d;
+            Location mid = me.clone().add((missionTo.getX() - me.getX()) * k, 0, (missionTo.getZ() - me.getZ()) * k);
+            mid.setY(me.getY() + (missionTo.getY() - me.getY()) * k);
+            Location spot = plugin.pathfinder().randomSpot(mid, 5, r);
+            if (spot != null) {
+                leg = spot;
+                legReach = 2.5;
+            }
+        }
+        set(State.GOTO, 0);
+        goTo(leg, legReach, null, () -> {
+            navFailsInRow = 0;
+            nextLeg();
+        });
+    }
+
+    private void endMission(boolean arrived) {
+        Runnable done = missionDone;
+        mission = false;
+        missionTo = null;
+        missionDone = null;
+        if (state == State.GOTO) set(State.IDLE, 10);
+        if (arrived && done != null) done.run();
+    }
+
+    /** Drops the mission (fight, death, world change). */
+    public void cancelMission() {
+        if (!mission) return;
+        mission = false;
+        missionTo = null;
+        missionDone = null;
+    }
+
+    /** Stays here a while: {@code farm} (swings, looks at the ground around) or AFK. */
+    public void stay(int ticks, boolean farm) {
+        stopNav();
+        set(farm ? State.FARM : State.AFK, ticks);
     }
 
     // ---- habits -------------------------------------------------------------------------------------------------

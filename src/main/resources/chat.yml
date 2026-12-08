@@ -231,6 +231,32 @@ lines:
   outpost:
     - 'cứ điểm mở r'
     - 'đi chiếm cứ điểm ko'
+  # bang hội: hỏi vào bang / chủ bang nhận / cảm ơn / rời / có căn cứ
+  clan-ask:
+    - 'bang nào nhận thêm ng ko'
+    - 'có clan nào tuyển ko ae'
+    - 'xin vào bang với'
+    - 'ai cho vào clan ko'
+    - 'clan nào thiếu ng ko'
+  clan-reply:
+    - '%player% vào bang t nè'
+    - 'ok %player% t mời r đó'
+    - '%player% clan t nhận, tpa qua'
+    - 'vào đi %player%'
+  clan-thanks:
+    - 'tks %player%'
+    - 'cảm ơn nha %player%'
+    - 'ok qua liền'
+    - 'vào r nè'
+  clan-leave:
+    - 'thôi out clan'
+    - 'chán clan quá'
+    - 'tự lập thôi'
+    - 'rời bang r'
+  clan-base:
+    - 'có cube r ae về xây'
+    - 'chiếm dc cube r'
+    - 'nhà mới nè ae'
   # trả lời tin nhắn riêng (/msg)
   pm:
     - 'sao'
