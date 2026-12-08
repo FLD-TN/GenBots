@@ -165,7 +165,11 @@ public final class ClanLife {
         if (roll < 0.4) farmAtBase(b, cores);
         else if (roll < 0.6 && (has(p, it -> isKind(it, GenItems.Kind.GENERATOR)) || has(p, it -> isKind(it, GenItems.Kind.PROTECTION)))) buildAtBase(b, cores, false);
         else if (roll < 0.8) farmWarzone(b);
-        else if (roll < 0.83 && leads) p.performCommand("clan nangcap");
+        else if (roll < 0.83 && leads) {
+            // more member slots, paid from what the bot sold (GenClans says no when the money is short)
+            p.performCommand("clan nangcap");
+            MenuClicker.confirmLater(plugin, p, 6);
+        }
         else if (roll < 0.83 + leaveChance && !leads) leave(b);
         else if (leads && GenMenuApi.clanMembers(clan).size() <= 1 && roll > 1 - disbandChance) disband(b);
     }
