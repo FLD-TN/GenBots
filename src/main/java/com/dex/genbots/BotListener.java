@@ -137,7 +137,7 @@ final class BotListener implements Listener {
         // after GenKits' respawn kit
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             Bot b = plugin.manager().bot(id);
-            if (b != null && b.body().placed() && !b.player().isDead()) plugin.gear().onRespawn(b.player(), b.random());
+            if (b != null && b.body().placed() && !b.player().isDead()) plugin.gear().onRespawn(b.player(), b.random(), b.role());
         }, 10L);
     }
 

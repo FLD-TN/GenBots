@@ -340,7 +340,13 @@ public final class Brain {
         }
         if (loot(p)) return;
         if (repairNow(p)) return;
-        if (maybeSwitchWorld(p)) return;
+        // owner 08/12: spawn bots stay at the spawn; only roaming fighters wander from world to world (clan bots
+        // are moved by their clan life: base, warzone map generators)
+        if (bot.role() == com.dex.genbots.bot.Role.SPAWN_AFK) {
+            spawnAfk(p);
+            return;
+        }
+        if (bot.role() == com.dex.genbots.bot.Role.ROAM && maybeSwitchWorld(p)) return;
         Settings.WorldRule rule = cfg().rule(p.getWorld().getName());
         if (inSafeSpot(p)) {
             leaveSafeSpot(p, rule);
@@ -376,6 +382,32 @@ public final class Brain {
                 }
             }
         }
+    }
+
+    /** A spawn bot: back to the spawn world, then about the spawn: standing, a few steps, an NPC now and then. */
+    private void spawnAfk(Player p) {
+        World home = Bukkit.getWorld(cfg().spawnWorld);
+        if (home != null && p.getWorld() != home) {
+            Settings.WorldRule rule = cfg().rule(home.getName());
+            String cmd = rule == null || rule.enterCommand() == null || rule.enterCommand().isBlank() ? "spawn" : rule.enterCommand();
+            switchTo = home.getName();
+            set(State.SWITCH, 0);
+            p.performCommand(cmd.startsWith("/") ? cmd.substring(1) : cmd);
+            return;
+        }
+        Location spawn = plugin.spawnOf(p.getWorld());
+        double roll = r.nextDouble();
+        if (spawn != null && (spawn.distanceSquared(p.getLocation()) > 14 * 14 || roll < 0.35)) {
+            Location to = plugin.pathfinder().randomSpot(spawn, 7, r);
+            if (to != null) {
+                set(State.WANDER, 0);
+                destPoint = null;
+                goTo(to, 1.2, null, () -> set(State.AFK, cfg().afkSeconds.roll(r) * 20));
+                return;
+            }
+        }
+        if (roll < 0.5 && visitNpc(p)) return;
+        set(State.AFK, cfg().afkSeconds.roll(r) * 20);
     }
 
     private void wander(Player p, Settings.WorldRule rule) {

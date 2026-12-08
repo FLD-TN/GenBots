@@ -23,12 +23,21 @@ public final class Bot {
     private int respawnAt = -1;
     private boolean leaving;
     private boolean departing;
+    private Role role = Role.ROAM;
 
     public Bot(String name, UUID uuid, Body body, Persona persona) {
         this.name = name;
         this.uuid = uuid;
         this.body = body;
         this.persona = persona;
+    }
+
+    public Role role() {
+        return role;
+    }
+
+    public void role(Role role) {
+        this.role = role;
     }
 
     public String name() {

@@ -110,6 +110,11 @@ public final class Settings {
     public final double begChance;
     public final double rotateBack;
     public final double rotateLeave;
+    /** Share of the bots per role (owner 08/12: 25 spawn afk, 25 roam, 50 clan) and the world of the spawn bots. */
+    public final java.util.Map<com.dex.genbots.bot.Role, Integer> roles = new java.util.EnumMap<>(com.dex.genbots.bot.Role.class);
+    public final String spawnWorld;
+    /** Share of all bots in a clan (clan bots + some of the others). */
+    public final double clanShare;
     public final int npcRadius;
     public final List<Persona> personas = new ArrayList<>();
 
@@ -182,6 +187,11 @@ public final class Settings {
         begChance = Math.max(0, Math.min(1, c.num("beg.chance", 0.35)));
         rotateBack = Math.max(0, Math.min(1, c.num("rotation.back-chance", 0.5)));
         rotateLeave = Math.max(0, Math.min(1 - rotateBack, c.num("rotation.leave-chance", 0.3)));
+        roles.put(com.dex.genbots.bot.Role.SPAWN_AFK, Math.max(0, c.integer("roles.spawn-afk", 25)));
+        roles.put(com.dex.genbots.bot.Role.ROAM, Math.max(0, c.integer("roles.roam", 25)));
+        roles.put(com.dex.genbots.bot.Role.CLAN, Math.max(0, c.integer("roles.clan", 50)));
+        spawnWorld = c.str("roles.spawn-world", "Main");
+        clanShare = Math.max(0, Math.min(1, c.num("roles.clan-share", 0.7)));
         npcRadius = Math.max(4, c.integer("npc-visit.radius", 60));
         for (String id : c.keys("combat.personas")) {
             personas.add(Persona.of(id, c.section("combat.personas." + id), skill));

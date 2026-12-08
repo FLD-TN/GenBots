@@ -71,8 +71,8 @@ public final class Gear {
         foods = fl.isEmpty() ? List.of(Material.COOKED_BEEF, Material.COOKED_PORKCHOP) : List.copyOf(fl);
     }
 
-    /** First join: the respawn kit (GenKits gives it only on respawn), then the rolls. */
-    public void onJoin(Player p, Random r) {
+    /** First join: the respawn kit (GenKits gives it only on respawn), the look of the role, then the rolls. */
+    public void onJoin(Player p, Random r, com.dex.genbots.bot.Role role) {
         PlayerInventory inv = p.getInventory();
         inv.clear();
         put(p, Material.LEATHER_HELMET);
@@ -81,31 +81,93 @@ public final class Gear {
         put(p, Material.LEATHER_BOOTS);
         inv.addItem(gear(p, new ItemStack(Material.STONE_SWORD)));
         inv.addItem(new ItemStack(Material.COOKED_PORKCHOP, 6));
-        extras(p, r);
+        dress(p, r, role);
+        extras(p, r, role);
     }
 
-    /** After a respawn (GenKits already gave its respawn kit): the rolls. */
-    public void onRespawn(Player p, Random r) {
-        extras(p, r);
+    /** After a respawn (GenKits already gave its respawn kit): the look of the role, the rolls. */
+    public void onRespawn(Player p, Random r, com.dex.genbots.bot.Role role) {
+        dress(p, r, role);
+        extras(p, r, role);
     }
 
-    private void extras(Player p, Random r) {
-        // rare better gear: a whole set, or one piece
-        double roll = r.nextDouble();
-        Material[] set = roll < diamondSet ? SETS[1] : roll < diamondSet + ironSet ? SETS[0] : null;
-        if (set != null) {
-            for (Material m : set) give(p, m);
-        } else if (r.nextDouble() < piece) {
-            Material[] s = SETS[r.nextDouble() < 0.25 ? 1 : 0];
-            give(p, s[r.nextInt(s.length)]);
+    private static final Material[] DIAMOND = {Material.DIAMOND_HELMET, Material.DIAMOND_CHESTPLATE,
+            Material.DIAMOND_LEGGINGS, Material.DIAMOND_BOOTS};
+    private static final Material[] NETHERITE = {Material.NETHERITE_HELMET, Material.NETHERITE_CHESTPLATE,
+            Material.NETHERITE_LEGGINGS, Material.NETHERITE_BOOTS};
+    private static final Material[] IRON = {Material.IRON_HELMET, Material.IRON_CHESTPLATE, Material.IRON_LEGGINGS,
+            Material.IRON_BOOTS};
+    private static final Material[] CHAIN = {Material.CHAINMAIL_HELMET, Material.CHAINMAIL_CHESTPLATE,
+            Material.CHAINMAIL_LEGGINGS, Material.CHAINMAIL_BOOTS};
+
+    /**
+     * The look of the role (owner 08/12): spawn bots in VIP gear (diamond, a netherite piece or two), roaming
+     * fighters in iron / chainmail / leather, clan bots in the kit with now and then a better set or piece.
+     */
+    private void dress(Player p, Random r, com.dex.genbots.bot.Role role) {
+        switch (role) {
+            case SPAWN_AFK -> {
+                int nether = 1 + r.nextInt(2);
+                List<Integer> order = new ArrayList<>(List.of(0, 1, 2, 3));
+                java.util.Collections.shuffle(order, r);
+                for (int i = 0; i < 4; i++) {
+                    Material m = order.indexOf(i) < nether ? NETHERITE[i] : DIAMOND[i];
+                    p.getInventory().setItem(m.getEquipmentSlot(), gear(p, new ItemStack(m)));
+                }
+                swapSword(p, r.nextDouble() < 0.35 ? Material.NETHERITE_SWORD : Material.DIAMOND_SWORD);
+            }
+            case ROAM -> {
+                for (int i = 0; i < 4; i++) {
+                    double roll = r.nextDouble();
+                    Material m = roll < diamondSet ? DIAMOND[i] : roll < 0.4 ? IRON[i] : roll < 0.75 ? CHAIN[i] : null;
+                    if (m != null) p.getInventory().setItem(m.getEquipmentSlot(), gear(p, new ItemStack(m)));
+                }
+                if (r.nextDouble() < 0.5) swapSword(p, Material.IRON_SWORD);
+            }
+            default -> {
+                double roll = r.nextDouble();
+                Material[] set = roll < diamondSet ? SETS[1] : roll < diamondSet + ironSet ? SETS[0] : null;
+                if (set != null) {
+                    for (Material m : set) give(p, m);
+                } else if (r.nextDouble() < piece) {
+                    Material[] s = SETS[r.nextDouble() < 0.25 ? 1 : 0];
+                    give(p, s[r.nextInt(s.length)]);
+                }
+            }
         }
+    }
+
+    /** The kit's sword out, a better one in its place. */
+    private void swapSword(Player p, Material m) {
+        PlayerInventory inv = p.getInventory();
+        for (int i = 0; i < 36; i++) {
+            ItemStack it = inv.getItem(i);
+            if (it != null && it.getType().name().endsWith("_SWORD")) {
+                inv.setItem(i, gear(p, new ItemStack(m)));
+                return;
+            }
+        }
+        inv.addItem(gear(p, new ItemStack(m)));
+    }
+
+    private void extras(Player p, Random r, com.dex.genbots.bot.Role role) {
+        if (role == com.dex.genbots.bot.Role.SPAWN_AFK) {
+            // standing about the spawn: food only
+            p.getInventory().addItem(new ItemStack(foods.get(r.nextInt(foods.size())), 2 + r.nextInt(7)));
+            equipBest(p);
+            return;
+        }
+        boolean clan = role == com.dex.genbots.bot.Role.CLAN;
+        double gensChance = clan ? Math.max(generatorsChance, 0.9) : generatorsChance * 0.4;
+        double protChance = clan ? Math.max(protectionChance, 0.9) : protectionChance * 0.4;
+        double coreRoll = clan ? coreChance : 0;
         PlayerInventory inv = p.getInventory();
         GenCorePlugin core = core();
         if (core != null) {
             try {
-                if (r.nextDouble() < generatorsChance) {
+                if (r.nextDouble() < gensChance) {
                     List<Types.Generator> gens = lowGenerators(core);
-                    int kinds = 1 + r.nextInt(2);
+                    int kinds = clan ? 2 + r.nextInt(2) : 1 + r.nextInt(2);
                     for (int i = 0; i < kinds && !gens.isEmpty(); i++) {
                         Types.Generator g = gens.get(r.nextInt(gens.size()));
                         ItemStack it = core.items().generator(g, g.durability());
@@ -113,13 +175,13 @@ public final class Gear {
                         inv.addItem(it);
                     }
                 }
-                if (r.nextDouble() < coreChance) inv.addItem(core.items().core());
-                if (r.nextDouble() < protectionChance) {
+                if (r.nextDouble() < coreRoll) inv.addItem(core.items().core());
+                if (r.nextDouble() < protChance) {
                     List<Types.Protection> ps = new ArrayList<>(core.types().protections());
                     ps.removeIf(x -> x.tier() > 3);
                     if (!ps.isEmpty()) {
                         Types.Protection pr = ps.get(r.nextInt(ps.size()));
-                        inv.addItem(core.items().protection(pr, 4 + r.nextInt(13)));
+                        inv.addItem(core.items().protection(pr, clan ? 16 + r.nextInt(33) : 4 + r.nextInt(13)));
                     }
                 }
             } catch (Throwable ignored) {

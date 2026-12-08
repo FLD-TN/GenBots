@@ -1,0 +1,7 @@
+# Giá trị mặc định cũ của config.yml: dòng trên server còn đúng giá trị này thì dùng giá trị mới trong jar.
+# 08/12/2026: Main giao tranh (ngoài spawn), BOT đi rộng hơn, ít đứng AFK hơn.
+worlds.Main.combat: 'off'
+worlds.Main.combat~2: false
+worlds.Main.behaviour.afk: 55
+worlds.Main.behaviour.wander: 45
+worlds.Main.wander-radius: 14

@@ -68,6 +68,8 @@ public final class Activities {
 
     private boolean free(Bot b) {
         Long u = busyUntil.get(b.uuid());
+        // spawn bots stay at the spawn (owner 08/12)
+        if (b.role() == com.dex.genbots.bot.Role.SPAWN_AFK) return false;
         return b.body().placed() && b.brain() != null && !b.brain().busy() && (u == null || System.currentTimeMillis() > u);
     }
 
@@ -108,30 +110,39 @@ public final class Activities {
         readMapGens();
         if (mapGens.isEmpty()) return;
         for (Bot b : plugin.manager().bots()) {
-            if (!free(b) || r.nextDouble() >= mapGenChance / 12) continue;
-            Player p = b.player();
-            List<Location> near = new ArrayList<>();
-            for (Location l : mapGens) {
-                if (l.getWorld() == p.getWorld() && l.distanceSquared(p.getLocation()) < (double) mapGenRadius * mapGenRadius) near.add(l);
-            }
-            if (near.isEmpty()) continue;
-            Location gen = near.get(r.nextInt(near.size()));
-            Location stand = plugin.pathfinder().randomSpot(gen, 2, r);
-            if (stand == null) continue;
-            UUID id = b.uuid();
-            busyUntil.put(id, System.currentTimeMillis() + 5 * 60_000L);
-            b.brain().travel(stand, 1.0, () -> {
-                Bot nb = plugin.manager().bot(id);
-                if (nb == null) return;
-                int ticks = (50 + r.nextInt(100)) * 20;
-                nb.brain().stay(ticks, true);
-                Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                    Bot nb2 = plugin.manager().bot(id);
-                    if (nb2 != null && !nb2.brain().busy()) nb2.player().performCommand("sell all");
-                }, ticks + 20L);
-            });
-            return;
+            // clan bots farm the warzone map generators more than roaming fighters
+            double chance = mapGenChance / 12 * (b.role() == com.dex.genbots.bot.Role.CLAN ? 2 : 1);
+            if (!free(b) || r.nextDouble() >= chance) continue;
+            if (farmMapGen(b)) return;
         }
+    }
+
+    /** To a map generator near (same world): farms there 50-150 s, picking up, then /sell all. */
+    public boolean farmMapGen(Bot b) {
+        readMapGens();
+        if (!free(b)) return false;
+        Player p = b.player();
+        List<Location> near = new ArrayList<>();
+        for (Location l : mapGens) {
+            if (l.getWorld() == p.getWorld() && l.distanceSquared(p.getLocation()) < (double) mapGenRadius * mapGenRadius * 4) near.add(l);
+        }
+        if (near.isEmpty()) return false;
+        Location gen = near.get(r.nextInt(near.size()));
+        Location stand = plugin.pathfinder().randomSpot(gen, 2, r);
+        if (stand == null) return false;
+        UUID id = b.uuid();
+        busyUntil.put(id, System.currentTimeMillis() + 5 * 60_000L);
+        b.brain().travel(stand, 1.0, () -> {
+            Bot nb = plugin.manager().bot(id);
+            if (nb == null) return;
+            int ticks = (50 + r.nextInt(100)) * 20;
+            nb.brain().stay(ticks, true);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                Bot nb2 = plugin.manager().bot(id);
+                if (nb2 != null && !nb2.brain().busy()) nb2.player().performCommand("sell all");
+            }, ticks + 20L);
+        });
+        return true;
     }
 
     // ---- events ---------------------------------------------------------------------------------------------------

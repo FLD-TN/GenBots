@@ -280,3 +280,25 @@ chat-games:
   delay-max: 15
   # thư mục plugin ChatGames trong plugins/ (trống = tự tìm)
   folder: ''
+
+# Vai của BOT (owner 08/12), tỉ lệ trên tổng số BOT online:
+#   spawn-afk: đứng / đi loanh quanh spawn, đồ VIP (giáp kim cương, 1-2 món netherite), không đánh
+#   roam: giáp sắt / xích / da, ra ngoài spawn đánh nhau, chạy khắp nơi, đổi world
+#   clan: sống theo bang: lập / vào bang, chiếm cube, xây base (Generators, bọc lõi bằng khối thủ), farm ở base
+#         hoặc ra warzone farm Generators bản đồ
+roles:
+  spawn-afk: 25
+  roam: 25
+  clan: 50
+  # world của BOT spawn-afk (và nơi BOT bang bắt đầu)
+  spawn-world: Main
+  # phần BOT có bang trên tổng số (BOT spawn / roam vào bang cho tới khi đủ)
+  clan-share: 0.7
+
+# Đồ BOT rơi khi chết (vẫn rơi như người chơi, ai cũng nhặt): tự biến mất nếu không ai nhặt,
+# và mỗi khu chỉ giữ tối đa max-near món của BOT (món cũ nhất mất trước). Đồ người chơi không bị đụng tới.
+drops:
+  enabled: true
+  bot-item-seconds: 60
+  max-near: 40
+  near-radius: 24

@@ -222,8 +222,11 @@ public final class BotManager {
             }
             if (Bukkit.getPlayer(id) != null || Bukkit.getPlayerExact(name) != null) return;
             Settings cfg = plugin.settings();
+            com.dex.genbots.bot.Role role = pickRole(cfg);
             Settings.WorldRule rule = cfg.pickWorld(r);
             World w = rule == null ? Bukkit.getWorlds().get(0) : Bukkit.getWorld(rule.name());
+            // spawn afk and clan bots start in the spawn world (the base world with the cubes)
+            if (role != com.dex.genbots.bot.Role.ROAM && Bukkit.getWorld(cfg.spawnWorld) != null) w = Bukkit.getWorld(cfg.spawnWorld);
             Location at = plugin.spawnOf(w);
             Location spot = plugin.pathfinder().randomSpot(at, 3, r);
             if (spot != null) {
@@ -247,6 +250,7 @@ public final class BotManager {
             }
             p.setMetadata(GenBotsApi.META, new org.bukkit.metadata.FixedMetadataValue(plugin, true));
             Bot bot = new Bot(name, id, body, cfg.persona(id));
+            bot.role(role);
             bots.put(id, bot);
             basePing.put(id, ping);
             pending.remove(low);
@@ -270,7 +274,7 @@ public final class BotManager {
             // owner 08/12: the kit a player has, rarely better gear, and a random bag
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 Bot b = bots.get(id);
-                if (b != null && b.body().placed() && !b.player().isDead()) plugin.gear().onJoin(b.player(), b.random());
+                if (b != null && b.body().placed() && !b.player().isDead()) plugin.gear().onJoin(b.player(), b.random(), b.role());
             }, 30L);
             Location home = at;
             // a join plugin (spawn on join) may have moved it: back to the world it came for
@@ -288,6 +292,27 @@ public final class BotManager {
             pending.remove(low);
             if (!bots.containsKey(id)) GenBotsApi.remove(id);
         }
+    }
+
+    /** The role furthest under its share among the bots online (roles: in config.yml). */
+    private com.dex.genbots.bot.Role pickRole(Settings cfg) {
+        java.util.Map<com.dex.genbots.bot.Role, Integer> have = new java.util.EnumMap<>(com.dex.genbots.bot.Role.class);
+        for (Bot b : bots.values()) have.merge(b.role(), 1, Integer::sum);
+        int total = 0;
+        for (int w : cfg.roles.values()) total += w;
+        if (total <= 0) return com.dex.genbots.bot.Role.ROAM;
+        int n = bots.size() + 1;
+        com.dex.genbots.bot.Role best = com.dex.genbots.bot.Role.ROAM;
+        double bestGap = -1e9;
+        for (java.util.Map.Entry<com.dex.genbots.bot.Role, Integer> e : cfg.roles.entrySet()) {
+            if (e.getValue() <= 0) continue;
+            double gap = (double) e.getValue() / total * n - have.getOrDefault(e.getKey(), 0) + r.nextDouble() * 0.1;
+            if (gap > bestGap) {
+                bestGap = gap;
+                best = e.getKey();
+            }
+        }
+        return best;
     }
 
     /** Takes a bot off the server now. */

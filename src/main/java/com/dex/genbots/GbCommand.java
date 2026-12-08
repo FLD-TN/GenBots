@@ -15,7 +15,7 @@ import org.bukkit.entity.Player;
 /** {@code /gb}: staff commands of GenBots. */
 final class GbCommand implements TabExecutor {
 
-    private static final List<String> SUBS = List.of("on", "off", "setcount", "kick", "list", "tp", "info", "point",
+    private static final List<String> SUBS = List.of("on", "off", "setcount", "kick", "list", "clans", "tp", "info", "point",
             "zone", "route", "combat", "chatevent", "chat", "learn", "reload");
 
     private final GenBotsPlugin plugin;
@@ -92,9 +92,22 @@ final class GbCommand implements TabExecutor {
                 StringBuilder sb = new StringBuilder();
                 for (Bot b : bots) {
                     if (sb.length() > 0) sb.append("&7, ");
-                    sb.append("&f").append(b.name()).append(" &8(").append(b.player().getWorld().getName()).append(")");
+                    sb.append("&f").append(b.name()).append(" &8(").append(b.player().getWorld().getName()).append(", ")
+                            .append(b.role().label()).append(")");
                 }
                 if (sb.length() > 0) msg(s, "list-line", "bots", sb.toString());
+            }
+            case "clans" -> {
+                java.util.Map<com.dex.genbots.bot.Role, Integer> roles = new java.util.EnumMap<>(com.dex.genbots.bot.Role.class);
+                for (Bot b : m.bots()) roles.merge(b.role(), 1, Integer::sum);
+                StringBuilder head = new StringBuilder("&7Vai BOT: ");
+                for (com.dex.genbots.bot.Role ro : com.dex.genbots.bot.Role.values()) {
+                    head.append("&f").append(ro.label()).append(" &e").append(roles.getOrDefault(ro, 0)).append("  ");
+                }
+                s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', head.toString()));
+                List<String> lines = plugin.clans() == null ? List.of() : plugin.clans().report();
+                if (lines.isEmpty()) s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', "&7Chưa có bang nào của BOT."));
+                for (String l : lines) s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', l));
             }
             case "tp" -> {
                 if (!(s instanceof Player p) || a.length < 2) {
