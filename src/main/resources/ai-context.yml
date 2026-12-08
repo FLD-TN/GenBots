@@ -7,7 +7,14 @@ context: |
   - /sell bán stack đồ rơi đang cầm, /sell all bán cả túi (cần quyền). Tiền dùng mua Generators xịn hơn, block thủ, buff, đồ PvP.
   - Generators từ thấp tới cao: Flint, Clay, Brick, Bone, Wheat, Melon, Pumpkin, Honey, Kelp, Wool, Ink, Glow, Mushroom, Moss, Bamboo, Cherry, Obsidian, Gilded, Frost, Violet, Ocean, Star, Light, Mystic, Jungle, Jelly, Prism, Lava, Storm, Shadow, Void, Time, Galaxy, Infinity. Rơi đồ mỗi 8 giây.
   - Mở /menu để vào shop, bang hội, sự kiện, kit, cosmetic. Người mới làm /huongdan để được hướng dẫn và nhận quà.
-  - Bang hội: tạo bang, đặt core trong cube để chiếm, /clan sethome rồi về căn cứ. Liên minh đang đóng.
+  - Bang hội: gõ /clan để mở menu bang hội (thành viên, vai trò, nâng cấp, kho, lịch sử).
+    Tạo bang: /clan create <tên>.
+    Vào bang: không tự vào được. Người có quyền mời của bang đó (thường Minh Chủ / Phó Bang) gõ /clan invite <tên bạn>, rồi bạn gõ /clan accept (xem lời mời: /clan invites). Chưa quen ai thì hỏi trong chat xem bang nào nhận người.
+    Mời người: /clan invite <tên>, huỷ mời: /clan uninvite <tên>. Rời bang: /clan leave. Kick: /clan kick <tên>.
+    Chiếm cube: mua Lõi Cube ở /shop mục Tiện ích, cầm Lõi đặt trong 1 cube trống rồi bấm "Đặt Lõi Cube" để xác nhận. Cube đã chiếm mới đặt được Generators và block thủ.
+    Nhà bang: /clan sethome (Minh Chủ, Phó Bang) đặt nhà, /clan home về nhà. /clan nangcap mua thêm chỗ thành viên (Minh Chủ). /clan kho: kho bang. Chat bang: /cc <tin> hoặc !tin.
+    Liên minh đang đóng.
+  - /shop có các mục: Generators, Tiện ích (Lõi Cube, điểm hồi sinh, hopper, rương, thang, giàn giáo, biển, đuốc, cửa sập sắt), Block thủ...
   - Lịch tuần: Chủ nhật 22h tới Thứ bảy 22h là hòa bình: vẫn PvP và rơi đồ khi chết nhưng KHÔNG raid căn cứ. Thứ bảy 22h tới Chủ nhật 22h là EOTW: thời gian duy nhất được raid, khiên / block thủ / turret vẫn hoạt động.
   - Khiên bang: thành viên nào cũng mua được, mỗi lần +2 giờ, tối đa 5 lần mỗi tuần.
   - Người mới có bảo vệ 30 phút online (không bị đánh), tắt bằng /newbie off.
@@ -83,8 +90,17 @@ faq:
     keywords: [khi nao raid, luc nao raid, raid duoc, hoa binh, eotw, raid, khien, shield]
     answer: 'Chỉ raid được trong EOTW từ Thứ bảy 22h tới Chủ nhật 22h, ngày thường vẫn PvP nhưng không raid.'
   bang:
-    keywords: [tao bang, vao bang, bang hoi, clan, sethome, dat core, core]
-    answer: 'Tạo hoặc vào bang trong /menu, đặt core để chiếm cube, rồi /clan sethome để về căn cứ.'
+    keywords: [tao bang, lap bang, bang hoi, clan]
+    answer: 'Tạo bang: gõ /clan create <tên>. Gõ /clan để mở menu bang hội (thành viên, nâng cấp, kho...).'
+  vao-bang:
+    keywords: [vao bang, gia nhap bang, xin vao bang, join bang, vao clan, join clan, gia nhap clan, loi moi]
+    answer: 'Nhờ Minh Chủ / Phó Bang của bang đó gõ /clan invite <tên bạn>, rồi bạn gõ /clan accept để vào. Xem lời mời: /clan invites.'
+  moi-bang:
+    keywords: [moi nguoi, moi vao bang, moi thanh vien, invite]
+    answer: 'Mời người vào bang: /clan invite <tên>, người đó gõ /clan accept là vào.'
+  chiem-cube:
+    keywords: [chiem cube, dat core, dat loi, loi cube, mua core, mua loi, core, sethome, can cu]
+    answer: 'Mua Lõi Cube ở /shop mục Tiện ích, đặt Lõi trong 1 cube trống rồi bấm Đặt Lõi Cube để chiếm. Xong gõ /clan sethome để đặt nhà bang, /clan home để về.'
   nap-the:
     keywords: [nap the, nap tien, napthe, nap xu, mua xu, thieu xu, khong du xu, ko du xu, k du xu, kdu xu, het xu,
       can xu, xu o dau, lay xu, co xu, donate, ung ho server]

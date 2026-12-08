@@ -1,0 +1,72 @@
+# Giá trị cũ của ai-context.yml: còn đúng giá trị này trên server thì dùng giá trị mới trong jar (08/12/2026).
+context: '- Server GenPvP: mua Generators đặt trong cube (ô đất 16x16x16) của bang hội, Generators rơi đồ, cầm đồ rơi chuột phải hoặc /sell để bán lấy tiền.
+
+  - /sell bán stack đồ rơi đang cầm, /sell all bán cả túi (cần quyền). Tiền dùng mua Generators xịn hơn, block thủ, buff, đồ PvP.
+
+  - Generators từ thấp tới cao: Flint, Clay, Brick, Bone, Wheat, Melon, Pumpkin, Honey, Kelp, Wool, Ink, Glow, Mushroom, Moss, Bamboo, Cherry, Obsidian, Gilded, Frost, Violet, Ocean, Star, Light, Mystic, Jungle, Jelly, Prism, Lava, Storm, Shadow, Void, Time, Galaxy, Infinity. Rơi đồ mỗi 8 giây.
+
+  - Mở /menu để vào shop, bang hội, sự kiện, kit, cosmetic. Người mới làm /huongdan để được hướng dẫn và nhận quà.
+
+  - Bang hội: tạo bang, đặt core trong cube để chiếm, /clan sethome rồi về căn cứ. Liên minh đang đóng.
+
+  - Lịch tuần: Chủ nhật 22h tới Thứ bảy 22h là hòa bình: vẫn PvP và rơi đồ khi chết nhưng KHÔNG raid căn cứ. Thứ bảy 22h tới Chủ nhật 22h là EOTW: thời gian duy nhất được raid, khiên / block thủ / turret vẫn hoạt động.
+
+  - Khiên bang: thành viên nào cũng mua được, mỗi lần +2 giờ, tối đa 5 lần mỗi tuần.
+
+  - Người mới có bảo vệ 30 phút online (không bị đánh), tắt bằng /newbie off.
+
+  - Warzone: /warp warzone, có 4 Cứ Điểm BLOODPEAK (+5% sát thương), IRONWALL (-5% sát thương nhận), GOLDRUSH (+15% tiền bán đồ), LIFESPRING (táo vàng). Mở lúc 12h và 21h mỗi ngày, 20 phút, bang nào giữ % cao nhất thì chiếm, +50 điểm bang.
+
+  - Có KOTH (King Of The Hills), boss thế giới, sự kiện bang hội. Xem giờ trong /menu mục sự kiện.
+
+  - Đang combat thì không dùng được lệnh và menu. Thoát game khi đang combat sẽ bị phạt.
+
+  - Mỗi 2 tuần reset map vào Chủ nhật 22h, top 3 bang nhận Xu. Tiền, đồ, rank, Xu, bang, level được giữ.
+
+  - Server không có cờ bạc / casino.
+
+  - Thiếu Xu / muốn có Xu / nạp tiền: gõ /napthe để nạp thẻ nhận Xu.
+
+  '
+context~2: '- Server GenPvP: mua Generators đặt trong cube (ô đất 16x16x16) của bang hội, Generators rơi đồ, cầm đồ rơi chuột phải hoặc /sell để bán lấy tiền.
+
+  - /sell bán stack đồ rơi đang cầm, /sell all bán cả túi (cần quyền). Tiền dùng mua Generators xịn hơn, block thủ, buff, đồ PvP.
+
+  - Generators từ thấp tới cao: Flint, Clay, Brick, Bone, Wheat, Melon, Pumpkin, Honey, Kelp, Wool, Ink, Glow, Mushroom, Moss, Bamboo, Cherry, Obsidian, Gilded, Frost, Violet, Ocean, Star, Light, Mystic, Jungle, Jelly, Prism, Lava, Storm, Shadow, Void, Time, Galaxy, Infinity. Rơi đồ mỗi 8 giây.
+
+  - Mở /menu để vào shop, bang hội, sự kiện, kit, cosmetic. Người mới làm /huongdan để được hướng dẫn và nhận quà.
+
+  - Bang hội: tạo bang, đặt core trong cube để chiếm, /clan sethome rồi về căn cứ. Liên minh đang đóng.
+
+  - Lịch tuần: Chủ nhật 22h tới Thứ bảy 22h là hòa bình: vẫn PvP và rơi đồ khi chết nhưng KHÔNG raid căn cứ. Thứ bảy 22h tới Chủ nhật 22h là EOTW: thời gian duy nhất được raid, khiên / block thủ / turret vẫn hoạt động.
+
+  - Khiên bang: thành viên nào cũng mua được, mỗi lần +2 giờ, tối đa 5 lần mỗi tuần.
+
+  - Người mới có bảo vệ 30 phút online (không bị đánh), tắt bằng /newbie off.
+
+  - Warzone: /warp warzone, có 4 Cứ Điểm BLOODPEAK (+5% sát thương), IRONWALL (-5% sát thương nhận), GOLDRUSH (+15% tiền bán đồ), LIFESPRING (táo vàng). Mở lúc 12h và 21h mỗi ngày, 20 phút, bang nào giữ % cao nhất thì chiếm, +50 điểm bang.
+
+  - Có KOTH (King Of The Hills), boss thế giới, sự kiện bang hội. Xem giờ trong /menu mục sự kiện.
+
+  - Đang combat thì không dùng được lệnh và menu. Thoát game khi đang combat sẽ bị phạt.
+
+  - Mỗi 2 tuần reset map vào Chủ nhật 22h, top 3 bang nhận Xu. Tiền, đồ, rank, Xu, bang, level được giữ.
+
+  - Server không có cờ bạc / casino.
+
+  '
+faq.bang.answer: Tạo hoặc vào bang trong /menu, đặt core để chiếm cube, rồi /clan sethome để về căn cứ.
+faq.bang.keywords:
+- tao bang
+- vao bang
+- bang hoi
+- clan
+- sethome
+- dat core
+- core
+faq.bang.keywords~2:
+- bang
+- clan
+- bang hoi
+- sethome
+- core
