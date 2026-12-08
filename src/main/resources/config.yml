@@ -70,11 +70,12 @@ worlds:
   Main:
     weight: 30
     spawn: ''
-    combat: 'off'
+    # owner 08/12: Main cũng giao tranh (ngoài spawn 3x3, GenCombat vẫn chặn trong spawn)
+    combat: active
     behaviour:
-      afk: 55
-      wander: 45
-    wander-radius: 14
+      afk: 40
+      wander: 60
+    wander-radius: 40
     enter-command: 'spawn'
 
 world-switch:
@@ -201,3 +202,9 @@ combat:
       reach: 2.95
       turn-rate: 40
       sprint: true
+
+# BOT học cách người chơi thật di chuyển (chỉ số liệu: nhịp chạy-nhảy, tốc độ quay đầu, hướng nhìn; không lưu tên /
+# vị trí). Đủ min-samples mẫu thì BOT mới lấy theo, mỗi BOT lệch một chút. /gb learn xem số liệu.
+learn:
+  enabled: true
+  min-samples: 5000

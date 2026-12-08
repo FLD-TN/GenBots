@@ -18,6 +18,7 @@ help:
   - '&f/gb route record <tên> &8| &fstop &8| &flist &8| &fremove &8| &ftest <tên> <bot> &8- &7đường parkour mẫu'
   - '&f/gb combat <world> <off|passive|active|config> &8- &7chế độ đánh nhau'
   - '&f/gb chatevent <nhóm> [tên] &8- &7cho BOT nói về sự kiện (dùng trong lệnh hẹn giờ)'
+  - '&f/gb learn &8| &freset &8- &7BOT học cách người chơi di chuyển'
   - '&f/gb chat refresh &8- &7tạo lại câu chat AI ngay (Gemini)'
   - '&f/gb reload'
 
@@ -65,3 +66,5 @@ route-other-world: '&cBOT phải ở world &f%world%&c.'
 route-testing: '&aBOT &f%bot% &ađi tới đầu đường &f%name% &arồi chạy theo.'
 ai-refresh: '&aĐang tạo câu chat mới bằng Gemini, xong sau khoảng 30 giây.'
 ai-off: '&cChat AI đang tắt hoặc chưa có api-key &8(&echat.yml: ai.enabled, ai.api-key&8)&c.'
+learn-info: '&7Học di chuyển: &f%samples% &7mẫu, đủ dùng: &f%ready%&7. Chạy-nhảy liền: &f%bhop%&7, quay đầu (P90): &f%turn%&7°/tick, nhìn xuống: &f%pitch%&7°'
+learn-reset: '&aĐã xoá dữ liệu học di chuyển.'

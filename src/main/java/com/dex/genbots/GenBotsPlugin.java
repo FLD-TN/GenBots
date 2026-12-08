@@ -33,6 +33,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     private BotChat chat;
     private BotManager manager;
     private final com.dex.genbots.world.NpcSpots npcs = new com.dex.genbots.world.NpcSpots();
+    private com.dex.genbots.learn.MoveLearner learner;
 
     @Override
     public void onEnable() {
@@ -41,6 +42,8 @@ public final class GenBotsPlugin extends JavaPlugin {
         points = new Points(getDataFolder(), getLogger());
         routes = new Routes(getDataFolder(), getLogger());
         pathfinder = new Pathfinder(points);
+        learner = new com.dex.genbots.learn.MoveLearner(this);
+        getServer().getPluginManager().registerEvents(learner, this);
         chat = new BotChat(this);
         manager = new BotManager(this);
         reload();
@@ -70,6 +73,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (manager != null) manager.removeAll();
+        if (learner != null) learner.save();
         if (chat != null) {
             chat.ai().stop();
             chat.helper().stop();
@@ -81,6 +85,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     /** Reads every file again (bots online stay). */
     public void reload() {
         Cfg config = Cfg.load(this, "config.yml");
+        if (learner != null) learner.configure(config.bool("learn.enabled", true), config.integer("learn.min-samples", 5000));
         settings = new Settings(config);
         messages = new Messages(Cfg.load(this, "messages.yml"));
         state.load(config.bool("default-enabled", false), config.integer("default-count", 10));
@@ -129,6 +134,10 @@ public final class GenBotsPlugin extends JavaPlugin {
 
     public BotChat chat() {
         return chat;
+    }
+
+    public com.dex.genbots.learn.MoveLearner learner() {
+        return learner;
     }
 
     public com.dex.genbots.world.NpcSpots npcs() {

@@ -5,11 +5,17 @@ import com.dex.genbots.Settings;
 import com.dex.genbots.bot.Bot;
 import com.dex.genbots.core.Input;
 import com.dex.genbots.nav.Angles;
+import com.dex.genbots.nav.Escape;
+import com.dex.genbots.nav.Style;
+import com.dex.genbots.nav.Turner;
 import com.dex.genbots.nav.Mover;
 import com.dex.genbots.nav.PathJob;
 import com.dex.genbots.nav.Route;
 import com.dex.genbots.nav.RouteRunner;
 import com.dex.genbots.world.Points;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Random;
 import org.bukkit.Bukkit;
@@ -31,7 +37,25 @@ public final class Brain {
     private final Bot bot;
     private final Random r;
     private final Fighter fighter;
+    private final Turner turner;
     private State state = State.IDLE;
+
+    // running away
+    private Player fleeThreat;
+    private Location fleeFromLoc;
+    private List<Location> fleeSpots = new ArrayList<>();
+    private int fleeSpot;
+    private int zigTicks;
+    private float zigOff;
+    private int glanceTicks;
+    private float glanceOff;
+    private int steerCheck;
+    private Escape.Steer steer;
+    private boolean wasGround = true;
+    private boolean hop;
+
+    // stuck check: where it stood each second while it should be moving
+    private final Deque<double[]> trail = new ArrayDeque<>();
     private int stateTicks;
     private int until;
 
@@ -64,6 +88,7 @@ public final class Brain {
         this.bot = bot;
         this.r = bot.random();
         this.fighter = new Fighter(plugin, bot, this);
+        this.turner = new Turner(plugin.learner().style(r), r);
         Location l = bot.player().getLocation();
         lookYaw = l.getYaw();
         bot.input().yaw = l.getYaw();
@@ -76,6 +101,14 @@ public final class Brain {
 
     public Fighter fighter() {
         return fighter;
+    }
+
+    public Style style() {
+        return turner.style();
+    }
+
+    public Turner turner() {
+        return turner;
     }
 
     public String describe() {
@@ -181,25 +214,18 @@ public final class Brain {
         }
         if (fighter.tick()) return;
         if (state == State.FLEE) {
-            if (stateTicks > until || tickNav() != Mover.Status.RUNNING) {
-                set(State.IDLE, 10);
-                return;
-            }
-            if (fleeJump && in.forward > 0.5f) {
-                // running for it: sprinting, jumping now and then like a player in a hurry
-                in.sprint = true;
-                if (bot.body().onGround() && r.nextDouble() < 0.3) in.jump = true;
-            }
+            fleeTick(p, in);
             return;
         }
+        if (state == State.WANDER || state == State.GOTO) checkStuck(p);
         switch (state) {
             case IDLE -> idle(p);
             case AFK -> {
                 standStill(in);
                 if (afkStill) {
                     // really away: the head stays where it was
-                    in.yaw = Angles.approach(in.yaw, lookYaw, 6f);
-                    in.pitch = in.pitch + Math.max(-4f, Math.min(4f, lookPitch - in.pitch));
+                    in.yaw = turner.yaw(in.yaw, lookYaw, 0.5f);
+                    in.pitch = turner.pitch(in.pitch, lookPitch, 0.5f);
                 } else {
                     look(p, in);
                     fidget(in);
@@ -301,6 +327,8 @@ public final class Brain {
             // around the world's spawn when near it (Main), else around where it is; where bots fight, never
             // around the spawn (a no-PvP area: the bots would stay where nobody can hit them)
             boolean fights = plugin.combatMode(p.getLocation()) != Settings.CombatMode.OFF;
+            // where bots fight they roam the whole area, not a ring around the spawn
+            if (fights) radius = Math.max(radius, 40);
             center = !fights && spawn != null && spawn.distanceSquared(p.getLocation()) < (double) radius * radius * 4
                     ? spawn : p.getLocation();
         }
@@ -397,22 +425,162 @@ public final class Brain {
 
     /** Runs away from {@code from} for a while (low health, hit where it does not fight). */
     public void flee(Location from, int seconds) {
-        flee(from, seconds, false);
+        flee(null, from, seconds, false);
     }
 
-    /** {@code fromPlayer}: hit by a player: runs sprinting and jumping, and mostly keeps running when hit again. */
     public void flee(Location from, int seconds, boolean fromPlayer) {
-        Player p = bot.player();
-        Location me = p.getLocation();
-        double dx = me.getX() - from.getX(), dz = me.getZ() - from.getZ();
-        double len = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
-        Location away = me.clone().add(dx / len * 14, 0, dz / len * 14);
-        Location to = plugin.pathfinder().randomSpot(away, 5, r);
+        flee(null, from, seconds, fromPlayer);
+    }
+
+    /**
+     * Runs from {@code threat} (or the spot {@code from}): picks the best of a few places away from it (open ground,
+     * no dead end, not past the threat) and goes there for real, sprinting and jumping; while a way is searched, or
+     * when none is found, it keeps running in the open direction away from the threat instead of standing.
+     * {@code fromPlayer}: hit by a player: mostly keeps running when hit again.
+     */
+    public void flee(Player threat, Location from, int seconds, boolean fromPlayer) {
         stopNav();
         set(State.FLEE, seconds * 20);
-        fleeJump = fromPlayer;
+        fleeJump = true;
         fleeFromPlayer = fromPlayer;
-        if (to != null) goTo(to, 2.0, null, null);
+        fleeThreat = threat;
+        fleeFromLoc = from.clone();
+        trail.clear();
+        planFlee();
+    }
+
+    private Location threatLoc() {
+        Player t = fleeThreat;
+        if (t != null && t.isOnline() && !t.isDead() && t.getWorld() == bot.player().getWorld()) return t.getLocation();
+        return fleeFromLoc;
+    }
+
+    private void planFlee() {
+        Location th = threatLoc();
+        if (th == null || th.getWorld() != bot.player().getWorld()) {
+            set(State.IDLE, 10);
+            return;
+        }
+        fleeSpots = Escape.spots(bot.player().getLocation(), th, plugin.points(), r, 5);
+        fleeSpot = 0;
+        nextFleeSpot();
+    }
+
+    private void nextFleeSpot() {
+        if (fleeSpot >= fleeSpots.size()) {
+            stopNav();
+            return;
+        }
+        Location to = fleeSpots.get(fleeSpot++);
+        goTo(to, 2.0, null, () -> {
+            // there: still chased? run on, else catch the breath
+            Location th = threatLoc();
+            if (state == State.FLEE && stateTicks < until && th != null
+                    && th.distanceSquared(bot.player().getLocation()) < 14 * 14) {
+                planFlee();
+            } else {
+                set(State.IDLE, 20 + r.nextInt(40));
+            }
+        });
+    }
+
+    private void fleeTick(Player p, Input in) {
+        if (stateTicks > until) {
+            stopNav();
+            set(State.IDLE, 10);
+            return;
+        }
+        if (mover != null || job != null || runner != null) {
+            if (mover != null) mover.hurry(true);
+            Mover.Status s = tickNav();
+            if (s == Mover.Status.FAILED) nextFleeSpot();
+            if (state != State.FLEE) return;
+            if (mover == null && runner == null) directFlee(p, in);
+        } else {
+            directFlee(p, in);
+        }
+        if (checkStuck(p)) {
+            stopNav();
+            if (fleeSpot < fleeSpots.size()) nextFleeSpot();
+            else planFlee();
+        }
+        glance(in);
+    }
+
+    /** Running with no path: the open direction away from the threat, zigzagging a little, jumping as it lands. */
+    private void directFlee(Player p, Input in) {
+        Location me = p.getLocation();
+        Location th = threatLoc();
+        if (th == null) return;
+        float away = Angles.yawTo(th.getX(), th.getZ(), me.getX(), me.getZ());
+        if (--zigTicks <= 0) {
+            zigTicks = 15 + r.nextInt(25);
+            zigOff = r.nextDouble() < style().zigzag() ? (r.nextBoolean() ? 1 : -1) * (10f + r.nextFloat() * 20f) : 0f;
+        }
+        if (--steerCheck <= 0 || steer == null) {
+            steerCheck = 4;
+            steer = Escape.steer(me, away + zigOff, plugin.points());
+        }
+        boolean ground = bot.body().onGround();
+        boolean landed = ground && !wasGround;
+        wasGround = ground;
+        if (steer == null) {
+            // boxed in: turn around and look for a way out
+            in.clearMove();
+            in.yaw = turner.yaw(in.yaw, away + 180f, 1.5f);
+            if (ground && r.nextDouble() < 0.1) in.jump = true;
+            return;
+        }
+        in.yaw = turner.yaw(in.yaw, steer.yaw(), 1.8f);
+        Mover.keys(in, steer.yaw());
+        in.sprint = true;
+        in.jump = false;
+        if (ground && (steer.jump() || bot.body().horizontalCollision())) in.jump = true;
+        if (landed || !hop) hop = r.nextDouble() < Math.max(0.8, style().bhop());
+        if (ground && hop && Math.abs(Angles.wrap(steer.yaw() - in.yaw)) < 20f) in.jump = true;
+        if (bot.body().inWater()) in.jump = true;
+    }
+
+    /** Now and then a quick look aside while running (not a full turn: it keeps sprinting). */
+    private void glance(Input in) {
+        if (glanceTicks > 0) {
+            glanceTicks--;
+            in.yaw = Angles.wrap(in.yaw + glanceOff / 6f);
+            if (glanceTicks == 0) glanceOff = 0;
+            return;
+        }
+        if (r.nextDouble() < style().glance() / 4) {
+            glanceTicks = 6;
+            glanceOff = (r.nextBoolean() ? 1 : -1) * (25f + r.nextFloat() * 15f);
+        }
+    }
+
+    /**
+     * True when it should be moving but stayed within 1.5 blocks for 4 seconds (circling, stuck on a step): the
+     * caller drops the way and picks another. WANDER / GOTO: back to IDLE (it chooses something else).
+     */
+    private boolean checkStuck(Player p) {
+        if (stateTicks % 20 != 0) return false;
+        Location l = p.getLocation();
+        trail.addLast(new double[] {l.getX(), l.getY(), l.getZ()});
+        while (trail.size() > 4) trail.pollFirst();
+        if (trail.size() < 4 || stateTicks < 80) return false;
+        double minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+        for (double[] t : trail) {
+            minX = Math.min(minX, t[0]);
+            maxX = Math.max(maxX, t[0]);
+            minZ = Math.min(minZ, t[2]);
+            maxZ = Math.max(maxZ, t[2]);
+        }
+        if (maxX - minX > 1.5 || maxZ - minZ > 1.5) return false;
+        trail.clear();
+        if (state == State.WANDER || state == State.GOTO) {
+            stopNav();
+            set(State.IDLE, 10 + r.nextInt(20));
+            stuck++;
+            return false;
+        }
+        return true;
     }
 
     // ---- navigation ---------------------------------------------------------------------------------------------
@@ -444,8 +612,8 @@ public final class Brain {
             job = null;
             if (j.state() == PathJob.State.FOUND) {
                 Persona pe = bot.persona();
-                mover = new Mover(j.path(), from, cfg().failChance, Math.max(pe.turnRate(), cfg().turnRate),
-                        pe.sprint(), r);
+                mover = new Mover(j.path(), from, cfg().failChance, turner, pe.sprint() || r.nextDouble() < 0.5, r);
+                if (state == State.FLEE) mover.hurry(true);
             } else {
                 noWay();
             }
@@ -572,8 +740,8 @@ public final class Brain {
                 lookPitch = Angles.pitchTo(him.getX() - me.getX(), him.getY() - me.getY(), him.getZ() - me.getZ());
             }
         }
-        in.yaw = Angles.approach(in.yaw, lookYaw, 9f + r.nextFloat() * 6f);
-        in.pitch = in.pitch + Math.max(-6f, Math.min(6f, lookPitch - in.pitch));
+        in.yaw = turner.yaw(in.yaw, lookYaw, 0.7f);
+        in.pitch = turner.pitch(in.pitch, lookPitch, 0.7f);
     }
 
     private Player nearestPlayer(Player me, int radius) {

@@ -16,7 +16,7 @@ import org.bukkit.entity.Player;
 final class GbCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of("on", "off", "setcount", "kick", "list", "tp", "info", "point",
-            "zone", "route", "combat", "chatevent", "chat", "reload");
+            "zone", "route", "combat", "chatevent", "chat", "learn", "reload");
 
     private final GenBotsPlugin plugin;
     private final java.util.Map<java.util.UUID, int[][]> zoneSel = new java.util.HashMap<>();
@@ -152,6 +152,18 @@ final class GbCommand implements TabExecutor {
                 String name = a.length >= 3 ? String.join(" ", java.util.Arrays.copyOfRange(a, 2, a.length)) : "";
                 int n = plugin.chat().event(a[1], name);
                 msg(s, "chatevent", "count", n);
+            }
+            case "learn" -> {
+                var l = plugin.learner();
+                if (a.length >= 2 && a[1].equalsIgnoreCase("reset")) {
+                    l.reset();
+                    msg(s, "learn-reset");
+                    return true;
+                }
+                msg(s, "learn-info", "samples", l.samples(), "ready", l.ready() ? "có" : "chưa",
+                        "bhop", l.bhopRate() == null ? "-" : String.format(java.util.Locale.ROOT, "%.0f%%", l.bhopRate() * 100),
+                        "turn", l.turnP90() == null ? "-" : String.format(java.util.Locale.ROOT, "%.1f", l.turnP90()),
+                        "pitch", l.pitchMedian() == null ? "-" : String.format(java.util.Locale.ROOT, "%.0f", l.pitchMedian()));
             }
             case "chat" -> {
                 if (a.length < 2 || !a[1].equalsIgnoreCase("refresh")) {

@@ -91,6 +91,12 @@ final class Terrain {
         return f;
     }
 
+    /** Height of the top of the block at (x, y, z), 0..1.5 (slab 0.5, stairs 1, fence 1.5); 0 when unloaded. */
+    double top(int x, int y, int z) {
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) return 0;
+        return top(world.getBlockAt(x, y, z));
+    }
+
     private static double top(Block b) {
         VoxelShape shape = b.getCollisionShape();
         double top = 0;

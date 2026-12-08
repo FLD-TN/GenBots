@@ -41,6 +41,9 @@ public final class Fighter {
     private int react;
     private boolean active;
     private int strafeDir = 1;
+    private int chaseCheck;
+    private float chaseYaw;
+    private boolean chaseJump;
     private double wantCharge = 0.9;
     private boolean critJump;
     private int wtap;
@@ -114,7 +117,7 @@ public final class Fighter {
         boolean fresh = !active;
         // owner 08/12: hit by a player, half the bots run (sprinting, jumping), the others hit back
         if (fresh && !byBot && r.nextDouble() < cfg().fleeOnHitChance) {
-            brain.flee(attacker.getLocation(), 5 + r.nextInt(5), true);
+            brain.flee(attacker, attacker.getLocation(), 5 + r.nextInt(5), true);
             return;
         }
         engage(attacker);
@@ -203,7 +206,7 @@ public final class Fighter {
             if (r.nextDouble() < pe.fleeChance()) {
                 stop();
                 plugin.chat().trigger(bot, "flee", "%player%", t.getName());
-                brain.flee(tl, 6 + r.nextInt(6));
+                brain.flee(t, tl, 6 + r.nextInt(6), false);
                 return false;
             }
         }
@@ -227,12 +230,26 @@ public final class Fighter {
             return true;
         }
         if (hesitate > 0) hesitate--;
-        // moving: close in, then circle
+        // moving: close in (around what is in the way), then circle
+        Float moveYaw = null;
         if (dist > 3.4) {
+            float toT = com.dex.genbots.nav.Angles.yawTo(me.getLocation().getX(), me.getLocation().getZ(), tl.getX(), tl.getZ());
+            if (--chaseCheck <= 0) {
+                chaseCheck = 4;
+                com.dex.genbots.nav.Escape.Steer s = com.dex.genbots.nav.Escape.steer(me.getLocation(), toT, plugin.points());
+                chaseYaw = s == null ? toT : s.yaw();
+                chaseJump = s != null && s.jump();
+            }
+            moveYaw = chaseYaw;
             in.forward = 1f;
             in.sprint = true;
-            if (ground && bot.body().horizontalCollision()) in.jump = true;
+            if (ground && (bot.body().horizontalCollision() || chaseJump)) in.jump = true;
             if (tl.getY() > me.getLocation().getY() + 1.1 && dist < 5 && ground) in.jump = true;
+            // a long straight chase: sprint-jumping like players do
+            if (ground && dist > 7 && Math.abs(com.dex.genbots.nav.Angles.wrap(chaseYaw - toT)) < 10
+                    && r.nextDouble() < brain.style().bhop() * 0.5) {
+                in.jump = true;
+            }
         } else {
             if (r.nextDouble() < pe.strafe() / 20.0) strafeDir = -strafeDir;
             in.strafe = strafeDir * 0.7f;
@@ -249,6 +266,13 @@ public final class Fighter {
             if (wtap > 0) in.forward = 0f;
         }
         boolean looking = aim(in, eye, t, pe, false);
+        if (moveYaw != null) {
+            // the head is on the target, the keys follow the way around what is in between
+            boolean j = in.jump;
+            com.dex.genbots.nav.Mover.keys(in, moveYaw);
+            in.jump = j;
+            in.sprint = in.forward > 0.75f;
+        }
 
         // hitting
         double charge = me.getAttackCooldown();
