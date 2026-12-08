@@ -1,0 +1,363 @@
+package com.dex.genbots.play;
+
+import com.dex.genbots.GenBotsPlugin;
+import com.dex.genbots.bot.Bot;
+import com.dex.gencore.config.Cfg;
+import java.io.File;
+import java.nio.file.Files;
+import java.text.Normalizer;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+/**
+ * Bots play ChatGames-Premium, softly (owner 08/12, "Ít"): one bot reads the server chat, works out the answer
+ * (unscramble, reverse, type again, fill out, math, find the symbol, trivia, guess the number) and some bot types
+ * it 6-15 s in, sometimes wrong. Bots go for at most a share of the games (rolling 20) and stay out of a game a real
+ * player is already guessing at. Clickable / hoverable games are left to players.
+ */
+public final class ChatGames {
+
+    private enum Kind { UNSCRAMBLE, REVERSE, TYPE, FILL, MATH, VARIABLE, TRIVIA, NUMBER }
+
+    private static final Pattern START = Pattern.compile("Bạn có \\d+ giây để (.+?)(?::|$)");
+    private static final Pattern QUOTED = Pattern.compile("`([^`]+)`");
+    private static final Pattern COLOR = Pattern.compile("(?i)§[0-9a-fk-orx]");
+    private static final Pattern VAR_LINE = Pattern.compile("^(.+?)\\s*=\\s*(-?\\d+)$");
+
+    private final GenBotsPlugin plugin;
+    private final Random r = new Random();
+    private boolean enabled = true;
+    private double share = 0.2;
+    private double playChance = 0.6;
+    private double wrongChance = 0.3;
+    private int delayMin = 6;
+    private int delayMax = 15;
+    private String folder = "";
+
+    private final List<String> unscramble = new ArrayList<>();
+    private final List<String> fillout = new ArrayList<>();
+    private final Map<String, String> trivia = new LinkedHashMap<>();
+    private long wordsReadAt;
+
+    private UUID listener;
+    /** Last 20 games: true when a bot went for it. */
+    private final Deque<Boolean> recent = new ArrayDeque<>();
+    private int gameId;
+    private Kind waiting;
+    private String varSymbol;
+    private final List<String> varLines = new ArrayList<>();
+    private long startedAt;
+    private volatile long playerChatAt;
+    private boolean answered;
+
+    public ChatGames(GenBotsPlugin plugin) {
+        this.plugin = plugin;
+        Bukkit.getScheduler().runTaskTimer(plugin, this::keepListener, 200L, 100L);
+    }
+
+    public void load(Cfg c) {
+        enabled = c.bool("chat-games.enabled", true);
+        share = c.num("chat-games.share", 0.2);
+        playChance = c.num("chat-games.play-chance", 0.6);
+        wrongChance = c.num("chat-games.wrong-chance", 0.3);
+        delayMin = Math.max(3, c.integer("chat-games.delay-min", 6));
+        delayMax = Math.max(delayMin, c.integer("chat-games.delay-max", 15));
+        folder = c.str("chat-games.folder", "");
+        wordsReadAt = 0;
+    }
+
+    /** A real player chatted (cancelled chats too: the game plugin may eat guesses). */
+    public void playerChat() {
+        playerChatAt = System.currentTimeMillis();
+    }
+
+    // ---- listening ------------------------------------------------------------------------------------------------
+
+    private void keepListener() {
+        Bot cur = listener == null ? null : plugin.manager().bot(listener);
+        if (!enabled) {
+            if (cur != null) cur.body().chatSink(null);
+            listener = null;
+            return;
+        }
+        if (cur != null && cur.body().placed()) return;
+        listener = null;
+        for (Bot b : plugin.manager().bots()) {
+            if (!b.body().placed()) continue;
+            listener = b.uuid();
+            b.body().chatSink(s -> Bukkit.getScheduler().runTask(plugin, () -> heard(s)));
+            return;
+        }
+    }
+
+    private void heard(String raw) {
+        if (!enabled || raw == null) return;
+        for (String line : raw.split("\n")) {
+            line = COLOR.matcher(line).replaceAll("").trim();
+            if (!line.isEmpty()) line(line);
+        }
+    }
+
+    private void line(String line) {
+        if (line.startsWith("Đáp án đúng") || line.startsWith("Đã hết")) {
+            gameId++;
+            waiting = null;
+            return;
+        }
+        Matcher m = START.matcher(line);
+        if (m.find()) {
+            String verb = m.group(1).toLowerCase(Locale.ROOT);
+            Matcher q = QUOTED.matcher(line);
+            String sel = q.find() ? q.group(1).trim() : null;
+            started();
+            if (verb.contains("sắp xếp")) solveLater(Kind.UNSCRAMBLE, sel);
+            else if (verb.contains("viết xuôi")) solveLater(Kind.REVERSE, sel);
+            else if (verb.contains("điền chữ")) solveLater(Kind.FILL, sel);
+            else if (verb.contains("tìm giá trị")) {
+                waiting = Kind.VARIABLE;
+                varSymbol = sel;
+                varLines.clear();
+            } else if (verb.contains("đoán số")) waiting = Kind.NUMBER;
+            else if (verb.contains("trả lời")) waiting = Kind.TRIVIA;
+            else if (verb.contains("giải")) solveLater(Kind.MATH, sel);
+            else if (verb.contains("gõ lại")) solveLater(Kind.TYPE, sel);
+            return;
+        }
+        if (waiting == null) return;
+        if (waiting == Kind.VARIABLE) {
+            if (line.contains("=")) varLines.add(line);
+            if (varLines.size() == 3) solveLater(Kind.VARIABLE, null);
+            return;
+        }
+        Matcher q = QUOTED.matcher(line);
+        if (q.find()) solveLater(waiting, q.group(1).trim());
+    }
+
+    private void started() {
+        gameId++;
+        waiting = null;
+        answered = false;
+        startedAt = System.currentTimeMillis();
+    }
+
+    // ---- answering ------------------------------------------------------------------------------------------------
+
+    private void solveLater(Kind kind, String sel) {
+        waiting = null;
+        if (answered) return;
+        answered = true;
+        boolean go = goFor();
+        recent.addLast(go);
+        while (recent.size() > 20) recent.pollFirst();
+        if (!go) return;
+        String answer = solve(kind, sel);
+        if (answer == null || answer.isBlank()) {
+            recent.pollLast();
+            recent.addLast(false);
+            return;
+        }
+        int game = gameId;
+        long start = startedAt;
+        long delay = 20L * (delayMin + r.nextInt(delayMax - delayMin + 1)) - (System.currentTimeMillis() - start) / 50;
+        String typed = r.nextDouble() < wrongChance ? wrong(kind, answer) : answer;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (game != gameId || playerChatAt > start) return;
+            Bot b = pickBot();
+            if (b != null) b.player().chat(typed);
+        }, Math.max(20L, delay));
+    }
+
+    private boolean goFor() {
+        int went = 0;
+        for (boolean b : recent) if (b) went++;
+        int size = Math.max(5, recent.size() + 1);
+        return went + 1 <= Math.ceil(size * share) && r.nextDouble() < playChance;
+    }
+
+    private Bot pickBot() {
+        List<Bot> ok = new ArrayList<>();
+        for (Bot b : plugin.manager().bots()) {
+            if (!b.body().placed() || b.brain() == null || b.brain().fighter().active()) continue;
+            ok.add(b);
+        }
+        return ok.isEmpty() ? null : ok.get(r.nextInt(ok.size()));
+    }
+
+    private String solve(Kind kind, String sel) {
+        readWords();
+        return switch (kind) {
+            case TYPE -> sel;
+            case REVERSE -> sel == null ? null : new StringBuilder(sel).reverse().toString();
+            case UNSCRAMBLE -> unscramble(sel);
+            case FILL -> fill(sel);
+            case MATH -> math(sel);
+            case VARIABLE -> variable();
+            case TRIVIA -> sel == null ? null : trivia.get(norm(sel));
+            case NUMBER -> number(sel);
+        };
+    }
+
+    private String unscramble(String sel) {
+        if (sel == null) return null;
+        String key = sorted(sel);
+        for (String w : unscramble) if (sorted(w).equals(key)) return w;
+        return null;
+    }
+
+    private static String sorted(String s) {
+        char[] c = s.toLowerCase(Locale.ROOT).replace(" ", "").toCharArray();
+        java.util.Arrays.sort(c);
+        return new String(c);
+    }
+
+    private String fill(String sel) {
+        if (sel == null) return null;
+        for (String w : fillout) {
+            if (w.length() != sel.length()) continue;
+            boolean ok = true;
+            for (int i = 0; i < w.length() && ok; i++) {
+                char s = sel.charAt(i);
+                if (s == '_' || s == '*' || s == '?' || s == '-') continue;
+                ok = Character.toLowerCase(s) == Character.toLowerCase(w.charAt(i));
+            }
+            if (ok) return w;
+        }
+        return null;
+    }
+
+    private static String math(String sel) {
+        if (sel == null) return null;
+        String[] t = sel.replace("×", "x").replace("÷", "/").replace("*", "x").trim().split("\\s+");
+        if (t.length < 3 || t.length % 2 == 0) return null;
+        try {
+            List<Double> nums = new ArrayList<>();
+            List<String> ops = new ArrayList<>();
+            nums.add(Double.parseDouble(t[0]));
+            for (int i = 1; i < t.length; i += 2) {
+                double n = Double.parseDouble(t[i + 1]);
+                String op = t[i];
+                if (op.equals("x") || op.equals("/")) {
+                    double last = nums.remove(nums.size() - 1);
+                    nums.add(op.equals("x") ? last * n : last / n);
+                } else {
+                    ops.add(op);
+                    nums.add(n);
+                }
+            }
+            double v = nums.get(0);
+            for (int i = 0; i < ops.size(); i++) v = ops.get(i).equals("-") ? v - nums.get(i + 1) : v + nums.get(i + 1);
+            if (Math.abs(v - Math.rint(v)) > 1e-9) return null;
+            return String.valueOf((long) Math.rint(v));
+        } catch (NumberFormatException | IndexOutOfBoundsException e) {
+            return null;
+        }
+    }
+
+    /** "A + A + A = 30", "B + B + B = 45", "A + B + X = 80": the X. */
+    private String variable() {
+        Map<String, Double> val = new LinkedHashMap<>();
+        String last = null;
+        for (String l : varLines) {
+            Matcher m = VAR_LINE.matcher(l);
+            if (!m.find()) return null;
+            String[] parts = m.group(1).split("\\+");
+            double res = Double.parseDouble(m.group(2));
+            String first = parts[0].trim();
+            boolean same = true;
+            for (String p : parts) same &= p.trim().equals(first);
+            if (same && varLines.indexOf(l) < 2) {
+                val.put(first, res / parts.length);
+            } else {
+                last = l;
+            }
+        }
+        if (last == null) return null;
+        Matcher m = VAR_LINE.matcher(last);
+        if (!m.find()) return null;
+        double res = Double.parseDouble(m.group(2));
+        for (String p : m.group(1).split("\\+")) {
+            Double v = val.get(p.trim());
+            if (v != null) res -= v;
+        }
+        if (Math.abs(res - Math.rint(res)) > 1e-9) return null;
+        return String.valueOf((long) Math.rint(res));
+    }
+
+    private String number(String sel) {
+        if (sel == null) return null;
+        Matcher m = Pattern.compile("(-?\\d+)\\D+(-?\\d+)").matcher(sel);
+        if (!m.find()) return null;
+        int a = Integer.parseInt(m.group(1));
+        int b = Integer.parseInt(m.group(2));
+        return String.valueOf(Math.min(a, b) + r.nextInt(Math.abs(b - a) + 1));
+    }
+
+    /** A slip: two letters swapped, a letter dropped, or a number one off. */
+    private String wrong(Kind kind, String answer) {
+        if (answer.matches("-?\\d+")) return String.valueOf(Long.parseLong(answer) + (r.nextBoolean() ? 1 : -1));
+        if (answer.length() < 3) return answer + answer.charAt(answer.length() - 1);
+        int i = r.nextInt(answer.length() - 1);
+        if (r.nextBoolean()) return answer.substring(0, i) + answer.charAt(i + 1) + answer.charAt(i) + answer.substring(i + 2);
+        return answer.substring(0, i) + answer.substring(i + 1);
+    }
+
+    // ---- words of the game plugin -----------------------------------------------------------------------------------
+
+    private void readWords() {
+        if (System.currentTimeMillis() - wordsReadAt < 600_000L) return;
+        wordsReadAt = System.currentTimeMillis();
+        File f = wordsFile();
+        unscramble.clear();
+        fillout.clear();
+        trivia.clear();
+        if (f == null) return;
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(f);
+        unscramble.addAll(y.getStringList("unscramble.Words"));
+        fillout.addAll(y.getStringList("fillout.Words"));
+        ConfigurationSection t = y.getConfigurationSection("trivia.data");
+        if (t != null) {
+            for (String k : t.getKeys(false)) {
+                List<String> a = t.getStringList(k + ".answers");
+                String q = t.getString(k + ".question");
+                if (q != null && !a.isEmpty()) trivia.put(norm(q), a.get(0));
+            }
+        }
+    }
+
+    private File wordsFile() {
+        File plugins = plugin.getDataFolder().getParentFile();
+        if (!folder.isBlank()) {
+            File f = new File(plugins, folder + "/words.yml");
+            return f.exists() ? f : null;
+        }
+        File[] dirs = plugins.listFiles(File::isDirectory);
+        if (dirs == null) return null;
+        for (File d : dirs) {
+            if (!d.getName().toLowerCase(Locale.ROOT).contains("chatgame")) continue;
+            File f = new File(d, "words.yml");
+            try {
+                if (f.exists() && Files.readString(f.toPath()).contains("unscramble:")) return f;
+            } catch (java.io.IOException | RuntimeException ignored) {
+                // unreadable: next folder
+            }
+        }
+        return null;
+    }
+
+    private static String norm(String s) {
+        String n = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return n.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+    }
+}

@@ -257,6 +257,7 @@ public final class Brain {
         }
         if (fighter.tick()) return;
         if (begTick(p, in)) return;
+        if (pillarTick(p, in)) return;
         if (state == State.FLEE) {
             fleeTick(p, in);
             return;
@@ -637,6 +638,10 @@ public final class Brain {
         }
         if (maxX - minX > 1.5 || maxZ - minZ > 1.5) return false;
         trail.clear();
+        if (mission && state == State.GOTO && dest != null && dest.getY() - l.getY() >= 2 && startPillar(p, dest)) {
+            stopNav();
+            return false;
+        }
         if (mission && state == State.GOTO) {
             stopNav();
             navFailsInRow++;
@@ -648,6 +653,64 @@ public final class Brain {
             set(State.IDLE, 10 + r.nextInt(20));
             stuck++;
             return false;
+        }
+        return true;
+    }
+
+    // ---- pillar up (stuck below the target: jump and put a block under the feet, as players do) ------------------
+
+    private int pillar;
+    private int pillarTicks;
+    private double pillarY;
+
+    private boolean startPillar(Player p, Location target) {
+        int slot = blockSlot(p);
+        if (slot < 0) return false;
+        p.getInventory().setHeldItemSlot(slot);
+        pillar = Math.min(6, (int) Math.ceil(target.getY() - p.getLocation().getY()));
+        pillarTicks = 0;
+        pillarY = p.getLocation().getY();
+        return true;
+    }
+
+    /** A hotbar slot with a plain full block (no generator / core / protection item of GenCore). */
+    private static int blockSlot(Player p) {
+        for (int i = 0; i < 9; i++) {
+            org.bukkit.inventory.ItemStack it = p.getInventory().getItem(i);
+            if (it == null || !it.getType().isBlock() || !it.getType().isSolid() || !it.getType().isOccluding()) continue;
+            if (it.hasItemMeta() && (it.getItemMeta().hasDisplayName() || it.getItemMeta().hasLore())) continue;
+            return i;
+        }
+        return -1;
+    }
+
+    private boolean pillarTick(Player p, Input in) {
+        if (pillar <= 0) return false;
+        in.clearMove();
+        in.pitch = turner.pitch(in.pitch, 90f, 2f);
+        if (++pillarTicks > 200 || blockSlot(p) < 0) {
+            pillar = 0;
+            return false;
+        }
+        boolean ground = ((org.bukkit.entity.Entity) p).isOnGround();
+        if (ground && p.getLocation().getY() < pillarY + 0.5) {
+            in.jump = true;
+            return true;
+        }
+        in.jump = false;
+        org.bukkit.block.Block feet = p.getLocation().getBlock();
+        org.bukkit.block.Block below = feet.getRelative(org.bukkit.block.BlockFace.DOWN);
+        if (!ground && p.getLocation().getY() - pillarY >= 1.05 && below.getType().isAir()
+                && below.getRelative(org.bukkit.block.BlockFace.DOWN).getType().isSolid()) {
+            bot.body().useOn(below.getRelative(org.bukkit.block.BlockFace.DOWN), org.bukkit.block.BlockFace.UP);
+        }
+        if (ground && p.getLocation().getY() >= pillarY + 0.9) {
+            pillar--;
+            pillarY = p.getLocation().getY();
+            if (pillar <= 0) {
+                if (mission) nextLeg();
+                return false;
+            }
         }
         return true;
     }

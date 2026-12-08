@@ -223,6 +223,8 @@ gear:
     core-chance: 0.3
     protection-chance: 0.5
     arrows-chance: 0.5
+    # khối thường (đá, đất, gỗ) để xây trụ leo lên khi kẹt
+    blocks-chance: 0.6
   # đồ đang mặc / cầm còn <= tỉ lệ này độ bền: ra khỏi combat thì BOT đứng vài giây rồi đồ được sửa (không dùng vật phẩm)
   repair-at: 0.7
 
@@ -262,3 +264,16 @@ activities:
   envoys:
     # tối đa phần hòm mỗi đợt BOT được mở (hòm xa người chơi)
     share: 0.2
+
+# ChatGames-Premium: BOT chơi nhẹ để người chơi vẫn công bằng.
+# BOT trả lời sau 6-15 giây, đôi khi sai, chỉ vào tối đa share số game (20 game gần nhất),
+# và bỏ game nếu người chơi thật đã đang đoán. Game bấm / rê chuột BOT không chơi.
+chat-games:
+  enabled: true
+  share: 0.2
+  play-chance: 0.6
+  wrong-chance: 0.3
+  delay-min: 6
+  delay-max: 15
+  # thư mục plugin ChatGames trong plugins/ (trống = tự tìm)
+  folder: ''

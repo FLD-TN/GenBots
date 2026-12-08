@@ -164,6 +164,12 @@ final class BotListener implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> plugin.chat().heard(p, text));
     }
 
+    /** Real players guessing a chat game (the game plugin may cancel guesses): bots stay out of that game. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onChatGameGuess(AsyncChatEvent e) {
+        if (!GenBotsApi.isBot(e.getPlayer()) && plugin.chatGames() != null) plugin.chatGames().playerChat();
+    }
+
     /** {@code /msg <bot> ...}: maybe a short reply. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent e) {

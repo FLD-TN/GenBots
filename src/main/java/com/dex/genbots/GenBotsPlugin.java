@@ -37,6 +37,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     private final com.dex.genbots.gear.Gear gear = new com.dex.genbots.gear.Gear();
     private com.dex.genbots.social.ClanLife clans;
     private com.dex.genbots.play.Activities activities;
+    private com.dex.genbots.play.ChatGames chatGames;
 
     @Override
     public void onEnable() {
@@ -51,6 +52,7 @@ public final class GenBotsPlugin extends JavaPlugin {
         manager = new BotManager(this);
         clans = new com.dex.genbots.social.ClanLife(this);
         activities = new com.dex.genbots.play.Activities(this);
+        chatGames = new com.dex.genbots.play.ChatGames(this);
         reload();
         getServer().getPluginManager().registerEvents(new BotListener(this), this);
         GbCommand cmd = new GbCommand(this);
@@ -93,6 +95,7 @@ public final class GenBotsPlugin extends JavaPlugin {
         gear.load(config);
         if (clans != null) clans.load(config);
         if (activities != null) activities.load(config);
+        if (chatGames != null) chatGames.load(config);
         if (learner != null) learner.configure(config.bool("learn.enabled", true), config.integer("learn.min-samples", 5000));
         settings = new Settings(config);
         messages = new Messages(Cfg.load(this, "messages.yml"));
@@ -162,6 +165,10 @@ public final class GenBotsPlugin extends JavaPlugin {
 
     public com.dex.genbots.play.Activities activities() {
         return activities;
+    }
+
+    public com.dex.genbots.play.ChatGames chatGames() {
+        return chatGames;
     }
 
     public BotManager manager() {
