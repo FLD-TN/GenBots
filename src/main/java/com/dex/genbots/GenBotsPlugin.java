@@ -34,6 +34,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     private BotManager manager;
     private final com.dex.genbots.world.NpcSpots npcs = new com.dex.genbots.world.NpcSpots();
     private com.dex.genbots.learn.MoveLearner learner;
+    private final com.dex.genbots.gear.Gear gear = new com.dex.genbots.gear.Gear();
 
     @Override
     public void onEnable() {
@@ -85,6 +86,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     /** Reads every file again (bots online stay). */
     public void reload() {
         Cfg config = Cfg.load(this, "config.yml");
+        gear.load(config);
         if (learner != null) learner.configure(config.bool("learn.enabled", true), config.integer("learn.min-samples", 5000));
         settings = new Settings(config);
         messages = new Messages(Cfg.load(this, "messages.yml"));
@@ -134,6 +136,10 @@ public final class GenBotsPlugin extends JavaPlugin {
 
     public BotChat chat() {
         return chat;
+    }
+
+    public com.dex.genbots.gear.Gear gear() {
+        return gear;
     }
 
     public com.dex.genbots.learn.MoveLearner learner() {

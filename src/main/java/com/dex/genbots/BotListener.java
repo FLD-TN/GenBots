@@ -98,9 +98,10 @@ final class BotListener implements Listener {
         Player killer = dead.getKiller();
         Bot bot = plugin.manager().bot(dead.getUniqueId());
         if (bot != null) {
-            boolean byPlayer = killer != null && killer != dead && !GenBotsApi.isBot(killer);
-            if (byPlayer) {
-                e.setKeepInventory(false);
+            // owner 08/12: a bot loses everything on death like a player; killed by anyone (player or bot) its
+            // items drop and anyone may pick them up; any other death: they are just gone (respawn = kit)
+            e.setKeepInventory(false);
+            if (killer != null && killer != dead) {
                 // the keepInventory gamerule leaves the drop list empty: fill it from the inventory
                 if (e.getDrops().isEmpty()) {
                     for (org.bukkit.inventory.ItemStack it : dead.getInventory().getContents()) {
@@ -108,7 +109,6 @@ final class BotListener implements Listener {
                     }
                 }
             } else {
-                e.setKeepInventory(true);
                 e.getDrops().clear();
             }
             e.setKeepLevel(true);
@@ -119,7 +119,10 @@ final class BotListener implements Listener {
         }
         if (killer != null && killer != dead) {
             Bot k = plugin.manager().bot(killer.getUniqueId());
-            if (k != null) plugin.chat().trigger(k, "kill", "%player%", dead.getName());
+            if (k != null) {
+                plugin.chat().trigger(k, "kill", "%player%", dead.getName());
+                if (k.brain() != null) k.brain().onKill(dead.getLocation());
+            }
         }
     }
 
@@ -131,6 +134,20 @@ final class BotListener implements Listener {
             Bot b = plugin.manager().bot(id);
             if (b != null && b.brain() != null) b.brain().onRespawn();
         });
+        // after GenKits' respawn kit
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            Bot b = plugin.manager().bot(id);
+            if (b != null && b.body().placed() && !b.player().isDead()) plugin.gear().onRespawn(b.player(), b.random());
+        }, 10L);
+    }
+
+    /** A bot picked something up: wear / hold it when better. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPickup(org.bukkit.event.entity.EntityPickupItemEvent e) {
+        if (!(e.getEntity() instanceof Player p) || !GenBotsApi.isBot(p)) return;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline() && !p.isDead()) plugin.gear().equipBest(p);
+        }, 2L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

@@ -107,6 +107,9 @@ public final class Settings {
     public final double streakMiss;
     public final double afkStillChance;
     public final double npcVisitChance;
+    public final double begChance;
+    public final double rotateBack;
+    public final double rotateLeave;
     public final int npcRadius;
     public final List<Persona> personas = new ArrayList<>();
 
@@ -176,6 +179,9 @@ public final class Settings {
         streakMiss = Math.max(0, c.num("combat.streak-miss", 0.2));
         afkStillChance = Math.max(0, Math.min(1, c.num("afk.still-chance", 0.5)));
         npcVisitChance = Math.max(0, Math.min(1, c.num("npc-visit.chance", 0.3)));
+        begChance = Math.max(0, Math.min(1, c.num("beg.chance", 0.35)));
+        rotateBack = Math.max(0, Math.min(1, c.num("rotation.back-chance", 0.5)));
+        rotateLeave = Math.max(0, Math.min(1 - rotateBack, c.num("rotation.leave-chance", 0.3)));
         npcRadius = Math.max(4, c.integer("npc-visit.radius", 60));
         for (String id : c.keys("combat.personas")) {
             personas.add(Persona.of(id, c.section("combat.personas." + id), skill));

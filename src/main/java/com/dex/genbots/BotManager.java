@@ -267,6 +267,11 @@ public final class BotManager {
             bot.brain(new Brain(plugin, bot));
             bot.sessionEnd(System.currentTimeMillis() + cfg.sessionMinutes.roll(r) * 60_000L);
             plugin.chat().trigger(bot, "join");
+            // owner 08/12: the kit a player has, rarely better gear, and a random bag
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                Bot b = bots.get(id);
+                if (b != null && b.body().placed() && !b.player().isDead()) plugin.gear().onJoin(b.player(), b.random());
+            }, 30L);
             Location home = at;
             // a join plugin (spawn on join) may have moved it: back to the world it came for
             Bukkit.getScheduler().runTaskLater(plugin, () -> {

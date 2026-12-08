@@ -54,6 +54,20 @@ public final class Brain {
     private boolean wasGround = true;
     private boolean hop;
 
+    // habits (owner 08/12)
+    private long lootUntil;
+    private Location lootFrom;
+    private int begLeft;
+    private int begPhase;
+    private boolean begDown;
+    private Player begWho;
+    private final java.util.Map<java.util.UUID, Long> begged = new java.util.HashMap<>();
+    private final java.util.Map<java.util.UUID, Double> lastDist = new java.util.HashMap<>();
+    private long repairAfter;
+    private String diedIn;
+    private String rotateCmd;
+    private long rotateAt;
+
     // stuck check: where it stood each second while it should be moving
     private final Deque<double[]> trail = new ArrayDeque<>();
     private int stateTicks;
@@ -158,6 +172,7 @@ public final class Brain {
     // ---- events -------------------------------------------------------------------------------------------------
 
     public void onAttacked(Player attacker) {
+        begLeft = 0;
         fighter.attackedBy(attacker);
         if (!fighter.active() && state != State.FLEE && cfg().rule(bot.player().getWorld().getName()) != null
                 && plugin.combatMode(bot.player().getLocation()) == Settings.CombatMode.OFF && r.nextDouble() < 0.5) {
@@ -169,13 +184,39 @@ public final class Brain {
     public void onDeath() {
         stopNav();
         fighter.stop();
+        begLeft = 0;
+        diedIn = bot.player().getWorld().getName();
         set(State.DEAD, 0);
     }
 
+    /**
+     * Back to life (at the spawn). Died away from here (warzone): it goes back through the warp a while later,
+     * or walks around the spawn a bit and logs off (another bot comes in: no faces seen all day), or stays.
+     */
     public void onRespawn() {
         stopNav();
         fighter.stop();
-        set(State.IDLE, 0);
+        turner.reset();
+        set(State.IDLE, 20 + r.nextInt(60));
+        rotateCmd = null;
+        String here = bot.player().getWorld().getName();
+        if (diedIn != null && !diedIn.equals(here)) {
+            double roll = r.nextDouble();
+            Settings.WorldRule back = cfg().rule(diedIn);
+            if (roll < cfg().rotateBack && back != null && back.enterCommand() != null && !back.enterCommand().isBlank()) {
+                rotateCmd = back.enterCommand();
+                rotateAt = System.currentTimeMillis() + (5 + r.nextInt(25)) * 1000L;
+            } else if (roll < cfg().rotateBack + cfg().rotateLeave) {
+                bot.sessionEnd(System.currentTimeMillis() + (40 + r.nextInt(140)) * 1000L);
+            }
+        }
+        diedIn = null;
+    }
+
+    /** Killed someone: picks up what is worth it around there for a while. */
+    public void onKill(Location at) {
+        lootFrom = at.clone();
+        lootUntil = System.currentTimeMillis() + 20_000L;
     }
 
     public void onWorldChanged() {
@@ -213,6 +254,7 @@ public final class Brain {
             p.setSaturation(Math.max(p.getSaturation(), 5f));
         }
         if (fighter.tick()) return;
+        if (begTick(p, in)) return;
         if (state == State.FLEE) {
             fleeTick(p, in);
             return;
@@ -277,6 +319,18 @@ public final class Brain {
         standStill(in);
         look(p, in);
         if (stateTicks < until) return;
+        if (rotateCmd != null && System.currentTimeMillis() >= rotateAt) {
+            String cmd = rotateCmd;
+            rotateCmd = null;
+            if (!fighter.recentlyFought(15)) {
+                switchTo = null;
+                set(State.SWITCH, 0);
+                p.performCommand(cmd.startsWith("/") ? cmd.substring(1) : cmd);
+                return;
+            }
+        }
+        if (loot(p)) return;
+        if (repairNow(p)) return;
         if (maybeSwitchWorld(p)) return;
         Settings.WorldRule rule = cfg().rule(p.getWorld().getName());
         if (inSafeSpot(p)) {
@@ -777,6 +831,117 @@ public final class Brain {
             bot.body().swing();
             fidgets--;
         }
+    }
+
+    // ---- habits -------------------------------------------------------------------------------------------------
+
+    /** Walks to the best item on the ground near (better gear, food, golden apples...), after a kill or passing by. */
+    private boolean loot(Player p) {
+        boolean afterKill = System.currentTimeMillis() < lootUntil;
+        double radius = afterKill ? 12 : 7;
+        org.bukkit.entity.Item best = null;
+        double bd = radius * radius;
+        for (org.bukkit.entity.Entity e : p.getNearbyEntities(radius, 4, radius)) {
+            if (!(e instanceof org.bukkit.entity.Item it) || it.getPickupDelay() > 40 || !it.isOnGround()) continue;
+            if (!com.dex.genbots.gear.Gear.wanted(p, it.getItemStack())) continue;
+            double d = it.getLocation().distanceSquared(p.getLocation());
+            if (d < bd) {
+                bd = d;
+                best = it;
+            }
+        }
+        if (best == null) {
+            if (afterKill && lootFrom != null && lootFrom.getWorld() == p.getWorld() && lootFrom.distanceSquared(p.getLocation()) > 4) {
+                Location to = lootFrom;
+                lootFrom = null;
+                set(State.GOTO, 0);
+                goTo(to, 1.0, null, () -> set(State.IDLE, 5));
+                return true;
+            }
+            return false;
+        }
+        set(State.GOTO, 0);
+        goTo(best.getLocation(), 0.6, null, () -> set(State.IDLE, 5 + r.nextInt(10)));
+        return true;
+    }
+
+    /** Gear worn down to 70%, out of combat a while: stands still a few seconds (as in a menu), then it is repaired. */
+    private boolean repairNow(Player p) {
+        if (System.currentTimeMillis() < repairAfter || fighter.recentlyFought(10)) return false;
+        repairAfter = System.currentTimeMillis() + 5_000L;
+        boolean combat;
+        try {
+            combat = com.dex.gencore.api.GenMenuApi.inCombat(p);
+        } catch (Throwable t) {
+            combat = false;
+        }
+        if (combat || !plugin.gear().needsRepair(p)) return false;
+        int ticks = 40 + r.nextInt(40);
+        set(State.AFK, ticks);
+        afkStill = true;
+        lookYaw = bot.input().yaw;
+        lookPitch = 30f + r.nextFloat() * 20f;
+        java.util.UUID id = bot.uuid();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            com.dex.genbots.bot.Bot b = plugin.manager().bot(id);
+            if (b == null || !b.body().placed() || b.player().isDead() || b.brain() != this) return;
+            if (fighter.recentlyFought(10)) return;
+            plugin.gear().repair(b.player());
+        }, ticks);
+        return true;
+    }
+
+    /**
+     * A real player walking up to it while it is not fighting: now and then it crouches up and down a few times
+     * (held a moment, let go), looking at them, as players beg not to be killed. Hit: it reacts as usual.
+     */
+    private boolean begTick(Player p, Input in) {
+        if (begLeft > 0) {
+            if (begWho == null || !begWho.isOnline() || begWho.getWorld() != p.getWorld()
+                    || begWho.getLocation().distanceSquared(p.getLocation()) > 12 * 12 || state == State.FLEE) {
+                begLeft = 0;
+                return false;
+            }
+            in.clearMove();
+            Location me = p.getEyeLocation(), him = begWho.getEyeLocation();
+            in.yaw = turner.yaw(in.yaw, Angles.yawTo(me.getX(), me.getZ(), him.getX(), him.getZ()), 1.2f);
+            in.pitch = turner.pitch(in.pitch, Angles.pitchTo(him.getX() - me.getX(), him.getY() - me.getY(), him.getZ() - me.getZ()), 1f);
+            if (--begPhase <= 0) {
+                begDown = !begDown;
+                if (begDown) begPhase = 6 + r.nextInt(9);
+                else {
+                    begPhase = 4 + r.nextInt(7);
+                    begLeft--;
+                }
+            }
+            in.sneak = begDown;
+            return true;
+        }
+        if (stateTicks % 10 != 0 || state == State.FLEE || state == State.SWITCH || fighter.recentlyFought(8)) return false;
+        Player near = null;
+        double nd = 7 * 7;
+        for (Player o : p.getWorld().getPlayers()) {
+            if (o == p || com.dex.genbots.GenBotsApi.isBot(o) || o.getGameMode() == GameMode.SPECTATOR) continue;
+            double d = o.getLocation().distanceSquared(p.getLocation());
+            Double prev = lastDist.put(o.getUniqueId(), d);
+            if (d < nd && prev != null && d < prev - 0.5) {
+                nd = d;
+                near = o;
+            }
+        }
+        if (lastDist.size() > 64) lastDist.clear();
+        if (near == null) return false;
+        Long last = begged.get(near.getUniqueId());
+        if (last != null && System.currentTimeMillis() - last < 120_000L) return false;
+        begged.put(near.getUniqueId(), System.currentTimeMillis());
+        if (r.nextDouble() >= cfg().begChance) return false;
+        stopNav();
+        set(State.AFK, 60);
+        begWho = near;
+        begLeft = 3 + r.nextInt(4);
+        begDown = false;
+        begPhase = 2 + r.nextInt(6);
+        return true;
     }
 
     /** Walks up to an NPC near (shop, warp...), stops a few blocks off facing it and stays a while. */

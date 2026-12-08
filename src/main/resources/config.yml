@@ -208,3 +208,31 @@ combat:
 learn:
   enabled: true
   min-samples: 5000
+
+# Đồ của BOT (owner 08/12): vào game = kit hồi sinh (da + kiếm đá + thức ăn), hồi sinh = kit của GenKits; hiếm khi
+# có set / món sắt, kim cương; túi ngẫu nhiên. Chết mất hết đồ như người chơi (bị giết thì rơi, ai cũng nhặt).
+gear:
+  iron-set-chance: 0.12
+  diamond-set-chance: 0.04
+  # không có set: tỉ lệ có 1 món sắt / kim cương
+  upgrade-piece-chance: 0.2
+  bag:
+    generators-chance: 0.6
+    # Generators trong túi: từ bậc thấp nhất tới bậc này (id hoặc tên)
+    max-generator: jungle
+    core-chance: 0.3
+    protection-chance: 0.5
+    arrows-chance: 0.5
+  # đồ đang mặc / cầm còn <= tỉ lệ này độ bền: ra khỏi combat thì BOT đứng vài giây rồi đồ được sửa (không dùng vật phẩm)
+  repair-at: 0.7
+
+# Người chơi đi lại gần (BOT không đánh nhau): tỉ lệ BOT cúi lên xuống vài lần như xin tha (mỗi người 2 phút 1 lần)
+beg:
+  chance: 0.35
+
+# BOT chết ở world khác (warzone) rồi hồi sinh ở spawn: quay lại bằng lệnh vào world đó / đi loanh quanh rồi thoát
+# (BOT khác vào thay, tránh quen mặt) / ở lại. Còn lại = ở lại.
+rotation:
+  back-chance: 0.5
+  leave-chance: 0.3
+
