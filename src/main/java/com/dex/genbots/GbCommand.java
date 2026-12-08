@@ -15,7 +15,7 @@ import org.bukkit.entity.Player;
 /** {@code /gb}: staff commands of GenBots. */
 final class GbCommand implements TabExecutor {
 
-    private static final List<String> SUBS = List.of("on", "off", "setcount", "kick", "list", "clans", "tp", "info", "point",
+    private static final List<String> SUBS = List.of("on", "off", "setcount", "kick", "list", "clans", "chatgames", "tp", "info", "point",
             "zone", "route", "combat", "chatevent", "chat", "learn", "reload");
 
     private final GenBotsPlugin plugin;
@@ -108,6 +108,15 @@ final class GbCommand implements TabExecutor {
                 List<String> lines = plugin.clans() == null ? List.of() : plugin.clans().report();
                 if (lines.isEmpty()) s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', "&7Chưa có bang nào của BOT."));
                 for (String l : lines) s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', l));
+            }
+            case "chatgames" -> {
+                if (a.length >= 2 && a[1].equalsIgnoreCase("force")) {
+                    plugin.chatGames().forceNext();
+                    s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&',
+                            "&aGame ChatGames kế tiếp: BOT chắc chắn chơi và trả lời đúng. &7Xem lại bằng &e/gb chatgames"));
+                    return true;
+                }
+                for (String l : plugin.chatGames().status()) s.sendMessage(org.bukkit.ChatColor.translateAlternateColorCodes('&', l));
             }
             case "tp" -> {
                 if (!(s instanceof Player p) || a.length < 2) {
@@ -359,6 +368,7 @@ final class GbCommand implements TabExecutor {
         List<String> out = new ArrayList<>();
         if (a.length == 2) {
             switch (sub) {
+                case "chatgames" -> out.add("force");
                 case "kick", "tp", "info" -> {
                     if (sub.equals("kick")) out.add("all");
                     for (Bot b : plugin.manager().bots()) out.add(b.name());

@@ -62,6 +62,12 @@ public final class ChatGames {
     private volatile long playerChatAt;
     private boolean answered;
 
+    /** What happened in the last games, for {@code /gb chatgames}. */
+    private final Deque<String> log = new ArrayDeque<>();
+    private int heardLines;
+    private String lastLine = "";
+    private boolean forceNext;
+
     public ChatGames(GenBotsPlugin plugin) {
         this.plugin = plugin;
         Bukkit.getScheduler().runTaskTimer(plugin, this::keepListener, 200L, 100L);
@@ -106,11 +112,15 @@ public final class ChatGames {
         if (!enabled || raw == null) return;
         for (String line : raw.split("\n")) {
             line = COLOR.matcher(line).replaceAll("").trim();
-            if (!line.isEmpty()) line(line);
+            if (line.isEmpty()) continue;
+            heardLines++;
+            lastLine = line.length() > 80 ? line.substring(0, 80) + "..." : line;
+            line(line);
         }
     }
 
     private void line(String line) {
+        if (line.contains("giây") && !START.matcher(line).find()) note("dòng có 'giây' nhưng không khớp mẫu: " + lastLine);
         if (line.startsWith("Đáp án đúng") || line.startsWith("Đã hết")) {
             gameId++;
             waiting = null;
@@ -122,6 +132,7 @@ public final class ChatGames {
             Matcher q = QUOTED.matcher(line);
             String sel = q.find() ? q.group(1).trim() : null;
             started();
+            note("game: " + verb + (sel == null ? "" : " `" + sel + "`"));
             if (verb.contains("sắp xếp")) solveLater(Kind.UNSCRAMBLE, sel);
             else if (verb.contains("viết xuôi")) solveLater(Kind.REVERSE, sel);
             else if (verb.contains("điền chữ")) solveLater(Kind.FILL, sel);
@@ -133,6 +144,7 @@ public final class ChatGames {
             else if (verb.contains("trả lời")) waiting = Kind.TRIVIA;
             else if (verb.contains("giải")) solveLater(Kind.MATH, sel);
             else if (verb.contains("gõ lại")) solveLater(Kind.TYPE, sel);
+            else note("bỏ: loại game này bot không chơi (click / hover?)");
             return;
         }
         if (waiting == null) return;
@@ -158,25 +170,74 @@ public final class ChatGames {
         waiting = null;
         if (answered) return;
         answered = true;
-        boolean go = goFor();
+        boolean force = forceNext;
+        forceNext = false;
+        boolean go = force || goFor();
         recent.addLast(go);
         while (recent.size() > 20) recent.pollFirst();
-        if (!go) return;
+        if (!go) {
+            note("bỏ: ngẫu nhiên (share " + share + ", play-chance " + playChance + ")");
+            return;
+        }
         String answer = solve(kind, sel);
         if (answer == null || answer.isBlank()) {
             recent.pollLast();
             recent.addLast(false);
+            note("bỏ: không giải được " + kind + (sel == null ? "" : " `" + sel + "`") + " (words " + unscramble.size()
+                    + "/" + fillout.size() + "/" + trivia.size() + ")");
             return;
         }
         int game = gameId;
         long start = startedAt;
-        long delay = 20L * (delayMin + r.nextInt(delayMax - delayMin + 1)) - (System.currentTimeMillis() - start) / 50;
-        String typed = r.nextDouble() < wrongChance ? wrong(kind, answer) : answer;
+        long delay = force ? 60L : 20L * (delayMin + r.nextInt(delayMax - delayMin + 1)) - (System.currentTimeMillis() - start) / 50;
+        String typed = !force && r.nextDouble() < wrongChance ? wrong(kind, answer) : answer;
+        note("giải: " + answer + (typed.equals(answer) ? "" : " (cố tình gõ sai: " + typed + ")") + ", gõ sau "
+                + Math.max(20L, delay) / 20 + "s");
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (game != gameId || playerChatAt > start) return;
+            if (game != gameId) {
+                note("bỏ: game đã kết thúc trước khi bot gõ");
+                return;
+            }
+            if (!force && playerChatAt > start) {
+                note("bỏ: người thật đã chat trong game này");
+                return;
+            }
             Bot b = pickBot();
-            if (b != null) b.player().chat(typed);
+            if (b == null) {
+                note("bỏ: không có bot rảnh (đều đang đánh nhau)");
+                return;
+            }
+            note(b.name() + " gõ: " + typed);
+            b.player().chat(typed);
         }, Math.max(20L, delay));
+    }
+
+    private void note(String s) {
+        String t = java.time.LocalTime.now().withNano(0).toString();
+        log.addLast(t + " " + s);
+        while (log.size() > 10) log.pollFirst();
+    }
+
+    /** The next game is played for sure: no random skip, no wrong answer, quick, even if a player chats. */
+    public void forceNext() {
+        forceNext = true;
+    }
+
+    /** For {@code /gb chatgames}. */
+    public List<String> status() {
+        readWords();
+        List<String> out = new ArrayList<>();
+        Bot l = listener == null ? null : plugin.manager().bot(listener);
+        File f = wordsFile();
+        out.add("&7Bật: " + (enabled ? "&acó" : "&ckhông") + " &8- &7Bot nghe chat: " + (l == null ? "&ckhông có" : "&f" + l.name())
+                + " &8- &7Dòng đã nghe: &f" + heardLines);
+        out.add("&7words.yml: " + (f == null ? "&ckhông tìm thấy" : "&f" + f.getParentFile().getName() + "/words.yml")
+                + " &8- &7xếp chữ &f" + unscramble.size() + " &7điền &f" + fillout.size() + " &7đố &f" + trivia.size());
+        out.add("&7Dòng cuối nghe được: &f" + (lastLine.isEmpty() ? "-" : lastLine.replace('&', '+')));
+        out.add("&7Lần sau ép chơi: " + (forceNext ? "&acó" : "&7không"));
+        if (log.isEmpty()) out.add("&7Chưa thấy game nào.");
+        for (String s : log) out.add("&8- &f" + s.replace('&', '+'));
+        return out;
     }
 
     private boolean goFor() {
