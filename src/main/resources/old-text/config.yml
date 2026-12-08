@@ -9,3 +9,10 @@ worlds.Main.wander-radius: 14
 chat-games.share: 0.2
 chat-games.play-chance: 0.6
 chat-games.wrong-chance: 0.3
+# 08/12/2026: ít BOT AFK ở spawn, BOT chết ở warzone quay lại warzone, AFK quanh spawn warzone nhiều hơn.
+roles.spawn-afk: 25
+roles.roam: 25
+rotation.back-chance: 0.5
+rotation.leave-chance: 0.3
+worlds.Outpost2.behaviour.farm: 60
+worlds.Outpost2.behaviour.afk: 10

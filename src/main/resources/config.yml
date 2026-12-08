@@ -61,10 +61,11 @@ worlds:
     weight: 70
     spawn: '97.5 88 -46.5'
     combat: active
+    # afk: đứng quanh spawn warzone (spawn ở trên), mỗi chỗ tối đa afk.max-per-spot BOT
     behaviour:
-      farm: 60
+      farm: 45
       wander: 30
-      afk: 10
+      afk: 25
     wander-radius: 40
     enter-command: 'warp warzone'
   Main:
@@ -72,6 +73,8 @@ worlds:
     spawn: ''
     # owner 08/12: Main cũng giao tranh (ngoài spawn 3x3, GenCombat vẫn chặn trong spawn)
     combat: active
+    # BOT đánh nhau cách spawn ít nhất chừng này block (ra khỏi 3x3 cube spawn, ra tận xa)
+    fight-min-distance: 45
     behaviour:
       afk: 40
       wander: 60
@@ -120,6 +123,8 @@ farm:
 
 afk:
   stay-seconds: [20, 120]
+  # tối đa bao nhiêu BOT đứng cùng 1 chỗ (bán kính 4 block): spawn, spawn warzone, điểm AFK
+  max-per-spot: 3
   # Tỉ lệ BOT AFK thật (đứng yên, không quay đầu, không nhảy / ngồi). Còn lại thỉnh thoảng nhìn quanh, 0-2 động tác nhỏ.
   still-chance: 0.5
 
@@ -237,9 +242,10 @@ beg:
 
 # BOT chết ở world khác (warzone) rồi hồi sinh ở spawn: quay lại bằng lệnh vào world đó / đi loanh quanh rồi thoát
 # (BOT khác vào thay, tránh quen mặt) / ở lại. Còn lại = ở lại.
+# BOT roam chết ở world khác (warzone) rồi hồi sinh ở spawn: back = quay lại world đó, leave = thoát game (BOT khác vào thay)
 rotation:
-  back-chance: 0.5
-  leave-chance: 0.3
+  back-chance: 0.85
+  leave-chance: 0.05
 
 
 # Bang hội của BOT (thật như người chơi: lên top, kiếm Xu, bị raid được).
@@ -294,8 +300,8 @@ chat-games:
 #   clan: sống theo bang: lập / vào bang, chiếm cube, xây base (Generators, bọc lõi bằng khối thủ), farm ở base
 #         hoặc ra warzone farm Generators bản đồ
 roles:
-  spawn-afk: 25
-  roam: 25
+  spawn-afk: 10
+  roam: 40
   clan: 50
   # world của BOT spawn-afk (và nơi BOT bang bắt đầu)
   spawn-world: Main

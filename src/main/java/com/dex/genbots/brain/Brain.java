@@ -201,12 +201,16 @@ public final class Brain {
         set(State.IDLE, 20 + r.nextInt(60));
         rotateCmd = null;
         String here = bot.player().getWorld().getName();
-        if (diedIn != null && !diedIn.equals(here)) {
-            double roll = r.nextDouble();
+        com.dex.genbots.bot.Role role = bot.role();
+        boolean clanAway = role == com.dex.genbots.bot.Role.CLAN && plugin.clans() != null && plugin.clans().away(bot);
+        // owner 08/12: died in the warzone, back to the warzone (roaming fighters; clan bots while their warzone
+        // trip lasts); spawn bots and clan bots at home stay
+        if (diedIn != null && !diedIn.equals(here) && (role == com.dex.genbots.bot.Role.ROAM || clanAway)) {
+            double roll = clanAway ? 0 : r.nextDouble();
             Settings.WorldRule back = cfg().rule(diedIn);
             if (roll < cfg().rotateBack && back != null && back.enterCommand() != null && !back.enterCommand().isBlank()) {
                 rotateCmd = back.enterCommand();
-                rotateAt = System.currentTimeMillis() + (5 + r.nextInt(25)) * 1000L;
+                rotateAt = System.currentTimeMillis() + (4 + r.nextInt(12)) * 1000L;
             } else if (roll < cfg().rotateBack + cfg().rotateLeave) {
                 bot.sessionEnd(System.currentTimeMillis() + (40 + r.nextInt(140)) * 1000L);
             }
@@ -372,8 +376,27 @@ public final class Brain {
                 if (!visitNpc(p)) wander(p, rule);
             }
             default -> {
+                // where bots fight: some stand about the world's (bot) spawn, a few to a spot (warzone spawn)
+                // (not Main: its spawn is for the spawn bots, fighters keep away from it)
+                Location ws = plugin.spawnOf(p.getWorld());
+                boolean warzoneLike = rule != null && rule.combat() != Settings.CombatMode.OFF
+                        && cfg().fightMinDistance.getOrDefault(p.getWorld().getName(), 0) == 0;
+                if (warzoneLike && ws != null && r.nextDouble() < 0.6) {
+                    Location to = spreadSpot(ws, 10);
+                    if (to != null) {
+                        set(State.WANDER, 0);
+                        destPoint = null;
+                        goTo(to, 1.5, null, () -> set(State.AFK, cfg().afkSeconds.roll(r) * 20));
+                        return;
+                    }
+                }
                 if (visitNpc(p)) return;
                 Points.Point pt = plugin.points().random(p.getWorld().getName(), Points.Type.AFK, r);
+                if (pt != null && botsNear(pt.location(p.getWorld()), 4) >= cfg().crowdMax) pt = null;
+                if (pt == null && botsNear(p.getLocation(), 4) >= cfg().crowdMax) {
+                    wander(p, rule);
+                    return;
+                }
                 if (pt != null && pt.location(p.getWorld()).distanceSquared(p.getLocation()) > 9) {
                     set(State.GOTO, 0);
                     destPoint = pt;
@@ -454,8 +477,9 @@ public final class Brain {
         }
         Location spawn = plugin.spawnOf(p.getWorld());
         double roll = r.nextDouble();
-        if (spawn != null && (spawn.distanceSquared(p.getLocation()) > 14 * 14 || roll < 0.35)) {
-            Location to = plugin.pathfinder().randomSpot(spawn, 7, r);
+        boolean crowded = botsNear(p.getLocation(), 4) >= cfg().crowdMax;
+        if (spawn != null && (crowded || spawn.distanceSquared(p.getLocation()) > 18 * 18 || roll < 0.3)) {
+            Location to = spreadSpot(spawn, 16);
             if (to != null) {
                 set(State.WANDER, 0);
                 destPoint = null;
@@ -463,8 +487,46 @@ public final class Brain {
                 return;
             }
         }
-        if (roll < 0.5 && visitNpc(p)) return;
+        if (roll < 0.4 && visitNpc(p)) return;
         set(State.AFK, cfg().afkSeconds.roll(r) * 20);
+    }
+
+    /** Other bots standing within {@code radius} of this spot. */
+    private int botsNear(Location at, double radius) {
+        int n = 0;
+        double r2 = radius * radius;
+        for (com.dex.genbots.bot.Bot o : plugin.manager().bots()) {
+            if (o == bot || !o.body().placed()) continue;
+            Location l = o.player().getLocation();
+            if (l.getWorld() == at.getWorld() && l.distanceSquared(at) <= r2) n++;
+        }
+        return n;
+    }
+
+    /** A spot about {@code center} with few bots (owner 08/12: 2-3 bots to a spot at most, spread out). */
+    private Location spreadSpot(Location center, int radius) {
+        Location best = null;
+        int bestN = Integer.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            Location c = plugin.pathfinder().randomSpot(center, radius, r);
+            if (c == null) continue;
+            int n = botsNear(c, 4);
+            if (n < cfg().crowdMax - 1) return c;
+            if (n < bestN) {
+                bestN = n;
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    /** Where bots fight: far enough from the world's spawn (Main: not by the 3x3 spawn cubes). */
+    private boolean farFromSpawn(Location at) {
+        int min = cfg().fightMinDistance.getOrDefault(at.getWorld().getName(), 0);
+        if (min <= 0) return true;
+        Location spawn = at.getWorld().getSpawnLocation();
+        double dx = at.getX() - spawn.getX(), dz = at.getZ() - spawn.getZ();
+        return dx * dx + dz * dz >= (double) min * min;
     }
 
     private void wander(Player p, Settings.WorldRule rule) {
@@ -484,9 +546,21 @@ public final class Brain {
             center = !fights && spawn != null && spawn.distanceSquared(p.getLocation()) < (double) radius * radius * 4
                     ? spawn : p.getLocation();
         }
-        Location to = plugin.pathfinder().randomSpot(center, radius, r);
+        Location to = null;
+        boolean fightsHere = plugin.combatMode(p.getLocation()) != Settings.CombatMode.OFF;
+        for (int i = 0; i < (fightsHere ? 6 : 1); i++) {
+            Location c = plugin.pathfinder().randomSpot(center, radius, r);
+            if (c == null) continue;
+            to = c;
+            // owner 08/12: fights away from the spawn cubes, out to far places too
+            if (!fightsHere || farFromSpawn(c)) break;
+        }
         if (to == null) {
             set(State.AFK, cfg().afkSeconds.roll(r) * 10);
+            return;
+        }
+        if (fightsHere && !farFromSpawn(to) && !farFromSpawn(p.getLocation())) {
+            leaveSafeSpot(p, rule);
             return;
         }
         set(State.WANDER, 0);

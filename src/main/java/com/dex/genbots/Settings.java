@@ -109,6 +109,10 @@ public final class Settings {
     public final double npcVisitChance;
     public final double begChance;
     public final double rotateBack;
+    /** Where bots fight, they keep this far from the world's spawn (Main: out of the 3x3 spawn cubes). */
+    public final Map<String, Integer> fightMinDistance = new java.util.HashMap<>();
+    /** At most this many bots stand about one spot (spawn, warzone spawn, AFK points). */
+    public final int crowdMax;
     public final double rotateLeave;
     /** Share of the bots per role (owner 08/12: 25 spawn afk, 25 roam, 50 clan) and the world of the spawn bots. */
     public final java.util.Map<com.dex.genbots.bot.Role, Integer> roles = new java.util.EnumMap<>(com.dex.genbots.bot.Role.class);
@@ -185,10 +189,12 @@ public final class Settings {
         afkStillChance = Math.max(0, Math.min(1, c.num("afk.still-chance", 0.5)));
         npcVisitChance = Math.max(0, Math.min(1, c.num("npc-visit.chance", 0.3)));
         begChance = Math.max(0, Math.min(1, c.num("beg.chance", 0.35)));
-        rotateBack = Math.max(0, Math.min(1, c.num("rotation.back-chance", 0.5)));
-        rotateLeave = Math.max(0, Math.min(1 - rotateBack, c.num("rotation.leave-chance", 0.3)));
-        roles.put(com.dex.genbots.bot.Role.SPAWN_AFK, Math.max(0, c.integer("roles.spawn-afk", 25)));
-        roles.put(com.dex.genbots.bot.Role.ROAM, Math.max(0, c.integer("roles.roam", 25)));
+        rotateBack = Math.max(0, Math.min(1, c.num("rotation.back-chance", 0.85)));
+        crowdMax = Math.max(1, c.integer("afk.max-per-spot", 3));
+        for (String w : c.keys("worlds")) fightMinDistance.put(w, Math.max(0, c.integer("worlds." + w + ".fight-min-distance", 0)));
+        rotateLeave = Math.max(0, Math.min(1 - rotateBack, c.num("rotation.leave-chance", 0.05)));
+        roles.put(com.dex.genbots.bot.Role.SPAWN_AFK, Math.max(0, c.integer("roles.spawn-afk", 10)));
+        roles.put(com.dex.genbots.bot.Role.ROAM, Math.max(0, c.integer("roles.roam", 40)));
         roles.put(com.dex.genbots.bot.Role.CLAN, Math.max(0, c.integer("roles.clan", 50)));
         spawnWorld = c.str("roles.spawn-world", "Main");
         clanShare = Math.max(0, Math.min(1, c.num("roles.clan-share", 0.7)));
