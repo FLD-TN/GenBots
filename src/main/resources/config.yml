@@ -273,9 +273,13 @@ activities:
 # và bỏ game nếu người chơi thật đã đang đoán. Game bấm / rê chuột BOT không chơi.
 chat-games:
   enabled: true
-  share: 0.2
-  play-chance: 0.6
-  wrong-chance: 0.3
+  # phần game BOT tham gia (0.7 = 70% số game, tính trên 20 game gần nhất)
+  share: 0.7
+  play-chance: 0.9
+  # mỗi BOT tham gia gõ sai bao nhiêu (câu sai vẫn hiện trong chat như đang đoán)
+  wrong-chance: 0.4
+  # số BOT cùng tham gia 1 game: 0.1 = 10% số BOT đang online (ít nhất 1)
+  participants: 0.1
   delay-min: 6
   delay-max: 15
   # thư mục plugin ChatGames trong plugins/ (trống = tự tìm)

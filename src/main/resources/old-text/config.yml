@@ -5,3 +5,7 @@ worlds.Main.combat~2: false
 worlds.Main.behaviour.afk: 55
 worlds.Main.behaviour.wander: 45
 worlds.Main.wander-radius: 14
+# 08/12/2026: BOT chơi ChatGames nhiều hơn, nhiều BOT cùng đoán.
+chat-games.share: 0.2
+chat-games.play-chance: 0.6
+chat-games.wrong-chance: 0.3

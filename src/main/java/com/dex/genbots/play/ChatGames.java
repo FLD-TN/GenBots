@@ -39,9 +39,10 @@ public final class ChatGames {
     private final GenBotsPlugin plugin;
     private final Random r = new Random();
     private boolean enabled = true;
-    private double share = 0.2;
-    private double playChance = 0.6;
-    private double wrongChance = 0.3;
+    private double share = 0.7;
+    private double playChance = 0.9;
+    private double wrongChance = 0.4;
+    private double participants = 0.1;
     private int delayMin = 6;
     private int delayMax = 15;
     private String folder = "";
@@ -75,9 +76,10 @@ public final class ChatGames {
 
     public void load(Cfg c) {
         enabled = c.bool("chat-games.enabled", true);
-        share = c.num("chat-games.share", 0.2);
-        playChance = c.num("chat-games.play-chance", 0.6);
-        wrongChance = c.num("chat-games.wrong-chance", 0.3);
+        share = c.num("chat-games.share", 0.7);
+        playChance = c.num("chat-games.play-chance", 0.9);
+        wrongChance = c.num("chat-games.wrong-chance", 0.4);
+        participants = Math.max(0, c.num("chat-games.participants", 0.1));
         delayMin = Math.max(3, c.integer("chat-games.delay-min", 6));
         delayMax = Math.max(delayMin, c.integer("chat-games.delay-max", 15));
         folder = c.str("chat-games.folder", "");
@@ -180,36 +182,60 @@ public final class ChatGames {
             return;
         }
         String answer = solve(kind, sel);
-        if (answer == null || answer.isBlank()) {
+        if ((answer == null || answer.isBlank()) && !canGuess(kind, sel)) {
             recent.pollLast();
             recent.addLast(false);
             note("bỏ: không giải được " + kind + (sel == null ? "" : " `" + sel + "`") + " (words " + unscramble.size()
                     + "/" + fillout.size() + "/" + trivia.size() + ")");
             return;
         }
+        List<Bot> crowd = freeBots();
+        java.util.Collections.shuffle(crowd, r);
+        int n = Math.max(1, (int) Math.round(plugin.manager().bots().size() * participants));
+        if (crowd.size() > n) crowd = new ArrayList<>(crowd.subList(0, n));
+        if (crowd.isEmpty()) {
+            note("bỏ: không có bot rảnh (đều đang đánh nhau)");
+            return;
+        }
         int game = gameId;
         long start = startedAt;
-        long delay = force ? 60L : 20L * (delayMin + r.nextInt(delayMax - delayMin + 1)) - (System.currentTimeMillis() - start) / 50;
-        String typed = !force && r.nextDouble() < wrongChance ? wrong(kind, answer) : answer;
-        note("giải: " + answer + (typed.equals(answer) ? "" : " (cố tình gõ sai: " + typed + ")") + ", gõ sau "
-                + Math.max(20L, delay) / 20 + "s");
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (game != gameId) {
-                note("bỏ: game đã kết thúc trước khi bot gõ");
-                return;
-            }
-            if (!force && playerChatAt > start) {
-                note("bỏ: người thật đã chat trong game này");
-                return;
-            }
-            Bot b = pickBot();
-            if (b == null) {
-                note("bỏ: không có bot rảnh (đều đang đánh nhau)");
-                return;
-            }
-            note(b.name() + " gõ: " + typed);
-            b.player().chat(typed);
-        }, Math.max(20L, delay));
+        long passed = (System.currentTimeMillis() - start) / 50;
+        note((answer == null ? "không biết đáp án, đoán bừa" : "giải: " + answer) + ", " + crowd.size() + " bot tham gia");
+        for (int i = 0; i < crowd.size(); i++) {
+            Bot b = crowd.get(i);
+            boolean first = force && i == 0;
+            long delay = first ? 60L : 20L * (delayMin + r.nextInt(delayMax - delayMin + 1)) + r.nextInt(20) - passed;
+            boolean right = answer != null && (first || r.nextDouble() >= wrongChance);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (game != gameId) return;
+                if (!b.body().placed() || plugin.manager().bot(b.uuid()) == null) return;
+                // a real player is guessing: bots keep guessing, but wrong, so the player can still win
+                boolean ok = right && (first || playerChatAt <= start);
+                String typed = kind == Kind.NUMBER ? number(sel) : ok ? answer : guess(kind, sel, answer);
+                if (typed == null || typed.isBlank()) return;
+                note(b.name() + (ok && kind != Kind.NUMBER ? " gõ đúng: " : " gõ: ") + typed);
+                b.player().chat(typed);
+            }, Math.max(20L, delay));
+        }
+    }
+
+    /** A game whose answer is unknown can still be guessed at (letters shuffled, a number). */
+    private static boolean canGuess(Kind kind, String sel) {
+        return sel != null && (kind == Kind.UNSCRAMBLE || kind == Kind.NUMBER);
+    }
+
+    /** A wrong try that still looks like an attempt. */
+    private String guess(Kind kind, String sel, String answer) {
+        if (answer != null) return wrong(kind, answer);
+        if (kind == Kind.UNSCRAMBLE && sel != null) {
+            List<Character> c = new ArrayList<>();
+            for (char ch : sel.toCharArray()) c.add(ch);
+            java.util.Collections.shuffle(c, r);
+            StringBuilder sb = new StringBuilder();
+            for (char ch : c) sb.append(ch);
+            return sb.toString();
+        }
+        return null;
     }
 
     private void note(String s) {
@@ -231,6 +257,9 @@ public final class ChatGames {
         File f = wordsFile();
         out.add("&7Bật: " + (enabled ? "&acó" : "&ckhông") + " &8- &7Bot nghe chat: " + (l == null ? "&ckhông có" : "&f" + l.name())
                 + " &8- &7Dòng đã nghe: &f" + heardLines);
+        out.add("&7Mỗi game: &f" + Math.max(1, (int) Math.round(plugin.manager().bots().size() * participants))
+                + " &7bot (" + Math.round(participants * 100) + "%), chơi " + Math.round(share * 100) + "% số game, gõ sai "
+                + Math.round(wrongChance * 100) + "%");
         out.add("&7words.yml: " + (f == null ? "&ckhông tìm thấy" : "&f" + f.getParentFile().getName() + "/words.yml")
                 + " &8- &7xếp chữ &f" + unscramble.size() + " &7điền &f" + fillout.size() + " &7đố &f" + trivia.size());
         out.add("&7Dòng cuối nghe được: &f" + (lastLine.isEmpty() ? "-" : lastLine.replace('&', '+')));
@@ -247,13 +276,13 @@ public final class ChatGames {
         return went + 1 <= Math.ceil(size * share) && r.nextDouble() < playChance;
     }
 
-    private Bot pickBot() {
+    private List<Bot> freeBots() {
         List<Bot> ok = new ArrayList<>();
         for (Bot b : plugin.manager().bots()) {
             if (!b.body().placed() || b.brain() == null || b.brain().fighter().active()) continue;
             ok.add(b);
         }
-        return ok.isEmpty() ? null : ok.get(r.nextInt(ok.size()));
+        return ok;
     }
 
     private String solve(Kind kind, String sel) {
