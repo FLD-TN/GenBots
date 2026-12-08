@@ -402,6 +402,16 @@ public final class ClanLife {
         }
     }
 
+    private String wallText(UUID clan) {
+        List<BlockPos> cores = GenMenuApi.clanCores(clan);
+        if (cores.isEmpty()) return "";
+        BlockPos c = cores.get(0);
+        World w = Bukkit.getWorld(c.world());
+        if (w == null || !w.isChunkLoaded(c.x() >> 4, c.z() >> 4)) return "";
+        int left = wallMissing(new Location(w, c.x(), c.y(), c.z()));
+        return left == 0 ? " &8- &atường đủ" : " &8- &7tường thiếu: &e" + left + " &8(" + c.x() + " " + c.y() + " " + c.z() + ")";
+    }
+
     /** For /gb clans: leader -> clan of the bots, and how many cores each has. */
     public List<String> report() {
         List<String> out = new ArrayList<>();
@@ -410,7 +420,8 @@ public final class ClanLife {
             int members = 0;
             for (Bot o : plugin.manager().bots()) if (e.getValue().equals(GenMenuApi.clanOf(o.uuid()))) members++;
             out.add("&f" + clanName(e.getValue()) + " &8- &7chủ: &f" + (l == null ? "(offline)" : l.name())
-                    + " &8- &7bot online: &f" + members + " &8- &7lõi: &f" + GenMenuApi.clanCores(e.getValue()).size());
+                    + " &8- &7bot online: &f" + members + " &8- &7lõi: &f" + GenMenuApi.clanCores(e.getValue()).size()
+                    + wallText(e.getValue()));
         }
         return out;
     }
