@@ -19,8 +19,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 /**
- * Bot chat from the lines of {@code chat.yml} and the Gemini-written pools ({@link AiLines}). A bot named in chat
- * or sent a /msg may answer through Gemini ({@link AiReply}), always tagged "[AI]". A line is picked for what just happened (joined, died, killed someone, was named, someone said
+ * Bot chat from the lines of {@code chat.yml} and the Gemini-written pools ({@link AiLines}). Questions to the
+ * server's AI guide go to {@link HelperAi} (HelperAI, called with @helper / @ai / @bot), never to a bot. A line is picked for what just happened (joined, died, killed someone, was named, someone said
  * hi, an event started...), then written the way players type (no accents, short forms, a typo, a ":v"), after a
  * typing pause. Rate limits: one line per bot per {@code per-bot-cooldown-seconds}, {@code max-per-minute} for the
  * whole server.
@@ -49,12 +49,12 @@ public final class BotChat {
     private final Deque<Long> sentTimes = new ArrayDeque<>();
     private final Map<String, Deque<String>> recent = new HashMap<>();
     private final AiLines ai;
-    private final AiReply aiReply;
+    private final HelperAi helper;
 
     public BotChat(GenBotsPlugin plugin) {
         this.plugin = plugin;
         this.ai = new AiLines(plugin);
-        this.aiReply = new AiReply(plugin, ai);
+        this.helper = new HelperAi(plugin, ai);
     }
 
     public AiLines ai() {
@@ -76,7 +76,7 @@ public final class BotChat {
         cfg = c;
         enabled = c.bool("enabled", false);
         ai.load(c);
-        aiReply.load(c);
+        helper.load(c);
         perBotCooldown = c.integer("per-bot-cooldown-seconds", 120);
         maxPerMinute = c.integer("max-per-minute", 4);
         List<String> t = c.list("typing-delay-seconds");
@@ -149,14 +149,12 @@ public final class BotChat {
         return true;
     }
 
-    public AiReply aiReply() {
-        return aiReply;
+    public HelperAi helper() {
+        return helper;
     }
 
-    /** A private message reply: Gemini when AI replies are on, else {@code /msg <to> <line>}, same limits. */
-    public void reply(Bot bot, Player from, String message) {
-        if (aiReply.ask(bot, from, message, true)) return;
-        String to = from.getName();
+    /** A private message reply: {@code /msg <to> <line>}, same limits. */
+    public void reply(Bot bot, String to) {
         if (!enabled || r.nextDouble() >= chance("pm")) return;
         String[] picked = pick("pm");
         if (picked == null) return;
@@ -177,18 +175,18 @@ public final class BotChat {
 
     /** A real player's chat line: answer when a bot is named, or greet back. */
     public void heard(Player from, String message) {
-        if (!enabled && !aiReply.active()) return;
+        if (helper.onChat(from, message)) return;
+        if (!enabled) return;
         String low = strip(message.toLowerCase(Locale.ROOT));
         List<Bot> bots = plugin.manager().bots();
         if (bots.isEmpty()) return;
         for (Bot b : bots) {
             String n = b.name().toLowerCase(Locale.ROOT);
             if (n.length() >= 3 && low.contains(n)) {
-                if (!aiReply.ask(b, from, message, false)) trigger(b, "mention", "%player%", from.getName());
+                trigger(b, "mention", "%player%", from.getName());
                 return;
             }
         }
-        if (!enabled) return;
         for (Pattern p : greet) {
             if (p.matcher(low).find()) {
                 Bot b = bots.get(r.nextInt(bots.size()));

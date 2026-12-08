@@ -1,4 +1,4 @@
-# GenBots - BOT chat: câu mẫu (lines), câu Gemini viết sẵn (ai) và trả lời bằng AI khi bị nhắc tên (ai-reply).
+# GenBots - BOT chat: câu mẫu (lines), câu Gemini viết sẵn (ai) và trợ lý HelperAI (helper, gọi bằng @helper).
 # BOT chọn 1 câu theo việc vừa xảy ra, rồi gõ kiểu người chơi (không dấu, viết tắt, sai chính tả nhẹ, thêm ":v").
 # Câu bắt đầu bằng "/" là lệnh BOT gõ.
 # Biến: %player% (người liên quan), %killer% (người giết BOT), %world%, %event% (tên sự kiện của /gb chatevent).
@@ -78,21 +78,40 @@ ai:
   # câu có các từ này bị bỏ
   blocked-words: []
 
-# BOT trả lời bằng AI khi người chơi nhắc tên nó trong chat (hoặc /msg nó): đọc câu của người chơi, gửi lên Gemini
-# cùng thông tin server trong ai-context.yml, rồi trả lời. Dùng chung ai.api-key / ai.model ở trên (không cần ai.enabled).
-# Câu trả lời luôn có tag ở đầu để người chơi biết đây là AI (để trống = [AI]). Không phụ thuộc "enabled" ở đầu file.
-ai-reply:
+# HelperAI: trợ lý AI hướng dẫn người chơi (không phải BOT, không phải người chơi). Gọi trong chat bằng @helper,
+# @ai hoặc @bot + câu hỏi. Trả lời bằng Gemini dựa vào ai-context.yml, hiện như tin nhắn hệ thống.
+# Dùng chung ai.api-key / ai.model ở trên (không cần ai.enabled). Không phụ thuộc "enabled" ở đầu file.
+helper:
   enabled: false
-  tag: '[AI]'
-  # mỗi người chơi hỏi tối đa 1 câu mỗi X giây
+  name: HelperAI
+  # %answer% = câu trả lời, %player% = người hỏi
+  format: '&#7FD3FF[HelperAI] &7%player%&8: &f%answer%'
+  # all = cả server cùng thấy (người khác học theo), asker = chỉ người hỏi thấy
+  show-to: all
+  # từ gọi, gõ kèm @ (vd @helper)
+  call-words: [helper, ai, bot]
+  # gõ @helper mà không hỏi gì (chỉ người đó thấy)
+  empty-call: '&#7FD3FF[HelperAI] &fChào &e%player%&f, hỏi mình gì về server cũng được, vd: &e@helper kiếm tiền sao'
   player-cooldown-seconds: 6
-  # cả server tối đa X câu trả lời AI mỗi phút
   max-per-minute: 10
-  # số ký tự tối đa của 1 câu trả lời
-  max-length: 150
-  # BOT nhớ X lượt hỏi đáp gần nhất với mỗi người, trong Y phút
+  max-length: 220
+  # nhớ X câu hỏi đáp gần nhất của mỗi người, trong Y phút (hỏi tiếp được)
   history-turns: 4
   history-minutes: 5
+  # tự trả lời người KHÔNG biết cách gọi: câu chat có các cụm dưới đây (so không dấu) mà sau X giây không ai
+  # khác chat thì HelperAI trả lời; AI tự bỏ qua câu không phải hỏi về server. Mỗi người 1 lần mỗi Y giây.
+  auto-answer:
+    enabled: true
+    delay-seconds: 8
+    player-cooldown-seconds: 120
+    skip-if-others-chat: true
+    question-words: ['choi sao', 'choi nhu nao', 'choi the nao', 'lam sao', 'lam the nao', 'lam nhu nao', 'cach nao',
+      'o dau', 'lenh gi', 'lenh nao', 'kiem tien', 'huong dan', 'la gi', 'de lam gi', 'mua o dau', 'sao de',
+      'ai chi', 'chi voi', 'giup voi', 'help', 'newbie', 'nguoi moi']
+  # lần đầu vào server: nhắn riêng cách gọi HelperAI
+  join-hint:
+    text: '&#7FD3FF[HelperAI] &fChưa biết chơi? Gõ &e@helper <câu hỏi> &ftrong chat, vd: &e@helper chơi sao'
+    delay-seconds: 10
 
 lines:
   join:

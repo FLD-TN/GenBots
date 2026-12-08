@@ -1,4 +1,4 @@
-# GenBots - thông tin server gửi cho Gemini khi BOT trả lời người chơi (ai-reply trong chat.yml).
+# GenBots - thông tin server gửi cho Gemini khi HelperAI trả lời người chơi (helper trong chat.yml).
 # Viết ngắn gọn, đúng sự thật: AI chỉ trả lời dựa vào đây, thiếu gì thì nó bảo "hỏi admin".
 # Sửa xong: /gb reload.
 

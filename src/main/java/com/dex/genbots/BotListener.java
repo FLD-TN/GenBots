@@ -46,12 +46,14 @@ final class BotListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onJoin(PlayerJoinEvent e) {
         if (GenBotsApi.isBot(e.getPlayer()) && !plugin.settings().joinMessage) e.joinMessage(null);
+        else if (!e.getPlayer().hasPlayedBefore()) plugin.chat().helper().onFirstJoin(e.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(PlayerQuitEvent e) {
         Player p = e.getPlayer();
         plugin.routes().cancel(p.getUniqueId());
+        plugin.chat().helper().forget(p.getUniqueId());
         if (GenBotsApi.isBot(p) && !plugin.settings().quitMessage) e.quitMessage(null);
     }
 
@@ -160,9 +162,6 @@ final class BotListener implements Listener {
             return;
         }
         Bot b = plugin.manager().bot(a[1]);
-        if (b != null) {
-            String msg = String.join(" ", java.util.Arrays.copyOfRange(a, 2, a.length));
-            plugin.chat().reply(b, p, msg);
-        }
+        if (b != null) plugin.chat().reply(b, p.getName());
     }
 }
