@@ -49,7 +49,7 @@ import org.bukkit.scheduler.BukkitTask;
 public final class HelperAi {
 
     private static final String DEFAULT_TAG =
-            "&8[&#5EE7DFH&#6ADBDCe&#77CED9l&#83C2D6p&#8FB5D3e&#9BA9D0r&#A89CCDA&#B490CAI&8]";
+            "&#5EE7DF&lH&#6ADBDC&le&#77CED9&ll&#83C2D6&lp&#8FB5D3&le&#9BA9D0&lr&#A89CCD&lA&#B490CA&lI";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final GenBotsPlugin plugin;
@@ -57,8 +57,8 @@ public final class HelperAi {
     private boolean enabled;
     private String name = "HelperAI";
     private String tag = DEFAULT_TAG;
-    private String format = "%tag% &7%player%&8: &f%answer%";
-    private String formatPrivate = "%tag% &7(chỉ bạn thấy)&8: &f%answer%";
+    private String format = "%tag% &8: &a%answer%";
+    private String formatPrivate = "%tag% &7(chỉ bạn thấy) &8: &a%answer%";
     private String introLine = "";
     private String usageLine = "";
     private String offLine = "";
@@ -135,9 +135,9 @@ public final class HelperAi {
         name = c.str("helper.name", "HelperAI").trim();
         if (name.isEmpty()) name = "HelperAI";
         tag = c.str("helper.tag", DEFAULT_TAG);
-        format = c.str("helper.format", "%tag% &7%player%&8: &f%answer%");
+        format = c.str("helper.format", "%tag% &8: &a%answer%");
         if (!format.contains("%answer%")) format = format + " %answer%";
-        formatPrivate = c.str("helper.format-private", "%tag% &7(chỉ bạn thấy)&8: &f%answer%");
+        formatPrivate = c.str("helper.format-private", "%tag% &7(chỉ bạn thấy) &8: &a%answer%");
         if (!formatPrivate.contains("%answer%")) formatPrivate = formatPrivate + " %answer%";
         introLine = c.str("helper.empty-call", "%tag% &fChào &e%player%&f, hỏi mình gì về server cũng được, vd: &e@helper kiếm tiền sao");
         usageLine = c.str("helper.command-usage", "%tag% &fGõ &e/helper <câu hỏi> &fđể hỏi riêng, vd: &e/helper cứ điểm mở lúc mấy giờ");

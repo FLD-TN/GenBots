@@ -1,0 +1,4 @@
+# Giá trị cũ của chat.yml: dòng trên server còn đúng giá trị này thì dùng giá trị mới trong jar (08/12/2026).
+helper.tag: '&8[&#5EE7DFH&#6ADBDCe&#77CED9l&#83C2D6p&#8FB5D3e&#9BA9D0r&#A89CCDA&#B490CAI&8]'
+helper.format: '%tag% &7%player%&8: &f%answer%'
+helper.format-private: '%tag% &7(chỉ bạn thấy)&8: &f%answer%'

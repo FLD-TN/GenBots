@@ -89,11 +89,11 @@ helper:
   enabled: false
   name: HelperAI
   # %tag% dùng được trong mọi câu dưới đây
-  tag: '&8[&#5EE7DFH&#6ADBDCe&#77CED9l&#83C2D6p&#8FB5D3e&#9BA9D0r&#A89CCDA&#B490CAI&8]'
-  # %answer% = câu trả lời, %player% = người hỏi
-  format: '%tag% &7%player%&8: &f%answer%'
+  tag: '&#5EE7DF&lH&#6ADBDC&le&#77CED9&ll&#83C2D6&lp&#8FB5D3&le&#9BA9D0&lr&#A89CCD&lA&#B490CA&lI'
+  # %answer% = câu trả lời (màu &a), %player% = người hỏi (mặc định không hiện)
+  format: '%tag% &8: &a%answer%'
   # câu trả lời chỉ người hỏi thấy (/helper, thông tin riêng)
-  format-private: '%tag% &7(chỉ bạn thấy)&8: &f%answer%'
+  format-private: '%tag% &7(chỉ bạn thấy) &8: &a%answer%'
   # all = cả server cùng thấy (người khác học theo), asker = chỉ người hỏi thấy
   show-to: all
   # từ gọi, gõ kèm @ (vd @helper)

@@ -36,8 +36,8 @@ public final class Gear {
             {Material.IRON_HELMET, Material.IRON_CHESTPLATE, Material.IRON_LEGGINGS, Material.IRON_BOOTS, Material.IRON_SWORD},
             {Material.DIAMOND_HELMET, Material.DIAMOND_CHESTPLATE, Material.DIAMOND_LEGGINGS, Material.DIAMOND_BOOTS, Material.DIAMOND_SWORD},
     };
-    private static final Material[] FOODS = {Material.COOKED_PORKCHOP, Material.COOKED_BEEF, Material.BREAD,
-            Material.COOKED_CHICKEN, Material.BAKED_POTATO, Material.APPLE, Material.COOKED_MUTTON};
+    /** Foods the server has (kit porkchop, shop steak): gear.bag.foods. */
+    private List<Material> foods = List.of(Material.COOKED_BEEF, Material.COOKED_PORKCHOP);
 
     private double ironSet = 0.12;
     private double diamondSet = 0.04;
@@ -63,6 +63,12 @@ public final class Gear {
         laddersChance = c.num("gear.bag.ladders-chance", 0.6);
         scaffoldChance = c.num("gear.bag.scaffolding-chance", 0.5);
         repairAt = c.num("gear.repair-at", 0.7);
+        List<Material> fl = new ArrayList<>();
+        for (String n : c.list("gear.bag.foods")) {
+            Material m = Material.matchMaterial(n.trim());
+            if (m != null && m.isEdible()) fl.add(m);
+        }
+        foods = fl.isEmpty() ? List.of(Material.COOKED_BEEF, Material.COOKED_PORKCHOP) : List.copyOf(fl);
     }
 
     /** First join: the respawn kit (GenKits gives it only on respawn), then the rolls. */
@@ -124,7 +130,7 @@ public final class Gear {
         if (r.nextDouble() < laddersChance) inv.addItem(new ItemStack(Material.LADDER, 8 + r.nextInt(17)));
         if (r.nextDouble() < scaffoldChance) inv.addItem(new ItemStack(Material.SCAFFOLDING, 8 + r.nextInt(17)));
         if (r.nextDouble() < arrowsChance) inv.addItem(new ItemStack(Material.ARROW, 8 + r.nextInt(17)));
-        inv.addItem(new ItemStack(FOODS[r.nextInt(FOODS.length)], 2 + r.nextInt(7)));
+        inv.addItem(new ItemStack(foods.get(r.nextInt(foods.size())), 2 + r.nextInt(7)));
         equipBest(p);
     }
 
