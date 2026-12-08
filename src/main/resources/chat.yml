@@ -78,40 +78,65 @@ ai:
   # câu có các từ này bị bỏ
   blocked-words: []
 
-# HelperAI: trợ lý AI hướng dẫn người chơi (không phải BOT, không phải người chơi). Gọi trong chat bằng @helper,
-# @ai hoặc @bot + câu hỏi. Trả lời bằng Gemini dựa vào ai-context.yml, hiện như tin nhắn hệ thống.
-# Dùng chung ai.api-key / ai.model ở trên (không cần ai.enabled). Không phụ thuộc "enabled" ở đầu file.
+# HelperAI: trợ lý AI hướng dẫn người chơi (không phải BOT, không phải người chơi).
+# - Gọi trong chat: @helper / @ai / @bot + câu hỏi. Hỏi riêng: /helper <câu hỏi>.
+# - Tự trả lời câu hỏi kiểu "chơi sao", "lm sao kiem tien" (có dấu hay không dấu, teencode đều được).
+# - Trả lời bằng Gemini dựa vào ai-context.yml (dùng chung ai.api-key / ai.model, không cần ai.enabled).
+#   Không có api-key, Gemini lỗi hoặc quá giới hạn: trả lời theo faq trong ai-context.yml.
+# - Câu trả lời về thông tin riêng (tiền, Xu, level...) chỉ người hỏi thấy.
+# - Nhật ký hỏi đáp: data/helper-log.txt
 helper:
   enabled: false
   name: HelperAI
+  # %tag% dùng được trong mọi câu dưới đây
+  tag: '&8[&#5EE7DFH&#6ADBDCe&#77CED9l&#83C2D6p&#8FB5D3e&#9BA9D0r&#A89CCDA&#B490CAI&8]'
   # %answer% = câu trả lời, %player% = người hỏi
-  format: '&#7FD3FF[HelperAI] &7%player%&8: &f%answer%'
+  format: '%tag% &7%player%&8: &f%answer%'
+  # câu trả lời chỉ người hỏi thấy (/helper, thông tin riêng)
+  format-private: '%tag% &7(chỉ bạn thấy)&8: &f%answer%'
   # all = cả server cùng thấy (người khác học theo), asker = chỉ người hỏi thấy
   show-to: all
   # từ gọi, gõ kèm @ (vd @helper)
   call-words: [helper, ai, bot]
-  # gõ @helper mà không hỏi gì (chỉ người đó thấy)
-  empty-call: '&#7FD3FF[HelperAI] &fChào &e%player%&f, hỏi mình gì về server cũng được, vd: &e@helper kiếm tiền sao'
+  empty-call: '%tag% &fChào &e%player%&f, hỏi mình gì về server cũng được, vd: &e@helper kiếm tiền sao'
+  command-usage: '%tag% &fGõ &e/helper <câu hỏi> &fđể hỏi riêng, vd: &e/helper cứ điểm mở lúc mấy giờ'
+  off: '%tag% &cHelperAI đang tắt, hỏi admin giúp bạn nha.'
+  wait: '%tag% &cHỏi chậm thôi nha. Thử lại sau &e%seconds% &cgiây.'
+  busy: '%tag% &fMình đang bận chút. Thử lại sau &e%seconds% &fgiây hoặc hỏi admin nha.'
   player-cooldown-seconds: 6
   max-per-minute: 10
   max-length: 220
   # nhớ X câu hỏi đáp gần nhất của mỗi người, trong Y phút (hỏi tiếp được)
   history-turns: 4
   history-minutes: 5
-  # tự trả lời người KHÔNG biết cách gọi: câu chat có các cụm dưới đây (so không dấu) mà sau X giây không ai
-  # khác chat thì HelperAI trả lời; AI tự bỏ qua câu không phải hỏi về server. Mỗi người 1 lần mỗi Y giây.
+  log: true
+  # tự trả lời người KHÔNG biết cách gọi: câu chat có các cụm dưới đây (so không dấu, không phân biệt hoa thường;
+  # có dấu hay không dấu đều khớp) mà sau X giây không ai khác chat. AI tự bỏ qua câu không phải hỏi về server.
+  # Mỗi người tự trả lời 1 lần mỗi Y giây.
   auto-answer:
     enabled: true
-    delay-seconds: 8
+    delay-seconds: 3
     player-cooldown-seconds: 120
     skip-if-others-chat: true
-    question-words: ['choi sao', 'choi nhu nao', 'choi the nao', 'lam sao', 'lam the nao', 'lam nhu nao', 'cach nao',
-      'o dau', 'lenh gi', 'lenh nao', 'kiem tien', 'huong dan', 'la gi', 'de lam gi', 'mua o dau', 'sao de',
-      'ai chi', 'chi voi', 'giup voi', 'help', 'newbie', 'nguoi moi']
+    # câu có dấu ? cũng tính là câu hỏi
+    question-mark: true
+    question-words: ['choi sao', 'choi ntn', 'choi nhu nao', 'choi the nao', 'cach choi', 'bat dau', 'lam sao',
+      'lm sao', 'lam ntn', 'lam the nao', 'lam nhu nao', 'cach nao', 'cach de', 'sao de', 'o dau', 'lenh gi',
+      'lenh nao', 'kiem tien', 'kiem xu', 'kiem dc', 'huong dan', 'la gi', 'de lam gi', 'mua o dau', 'mua sao',
+      'ai chi', 'chi voi', 'chi e', 'chi minh', 'giup voi', 'giup e', 'help', 'newbie', 'nguoi moi', 'moi choi',
+      'k bt', 'ko bt', 'k biet', 'ko biet', 'khong biet', 'k hieu', 'ko hieu', 'khong hieu', 'bao nhieu', 'may gio',
+      'khi nao', 'luc nao', 'tai sao', 'vi sao']
   # lần đầu vào server: nhắn riêng cách gọi HelperAI
   join-hint:
-    text: '&#7FD3FF[HelperAI] &fChưa biết chơi? Gõ &e@helper <câu hỏi> &ftrong chat, vd: &e@helper chơi sao'
+    text: '%tag% &fChưa biết chơi? Gõ &e@helper <câu hỏi> &ftrong chat, vd: &e@helper chơi sao'
     delay-seconds: 10
+  # nhắc cả server cách gọi HelperAI, mỗi X phút 1 câu (lần lượt), 0 = tắt
+  announce:
+    every-minutes: 15
+    lines:
+      - '%tag% &fCần giúp? Gõ &e@helper <câu hỏi> &ftrong chat hoặc &e/helper <câu hỏi> &fđể hỏi riêng.'
+      - '%tag% &fKhông biết kiếm tiền, đặt Generators hay raid? Hỏi mình: &e@helper kiếm tiền sao'
+      - '%tag% &fMuốn biết tiền, level, bang của bạn? Gõ &e/helper tiền của tôi bao nhiêu'
 
 lines:
   join:

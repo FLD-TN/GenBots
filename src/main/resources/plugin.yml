@@ -5,15 +5,23 @@ api-version: '1.21'
 author: Dex
 description: GenPvP player bots - join like players, walk, parkour, farm, change worlds, fight, chat from fixed lines
 depend: [GenCore]
-softdepend: [LuckPerms, Essentials, TAB, UnlimitedNameTags, GenItems, GenCombat, GenLevel, GenClans, GenEvents, GenPlayTime, LeDatClone-Backend, ZNPCsPlus]
+softdepend: [PlaceholderAPI, LuckPerms, Essentials, TAB, UnlimitedNameTags, GenItems, GenCombat, GenLevel, GenClans, GenEvents, GenPlayTime, LeDatClone-Backend, ZNPCsPlus]
 
 commands:
   genbots:
     description: Quản lý BOT
     usage: /gb help
     aliases: [gb]
+  helper:
+    description: Hỏi riêng HelperAI (trợ lý AI của server)
+    usage: /helper <câu hỏi>
+    aliases: [helperai]
+    permission: genbots.helper
 
 permissions:
+  genbots.helper:
+    description: Dùng /helper
+    default: true
   genbots.admin:
     description: Mọi lệnh /gb
     default: op

@@ -51,6 +51,18 @@ public final class GenBotsPlugin extends JavaPlugin {
             pc.setExecutor(cmd);
             pc.setTabCompleter(cmd);
         }
+        PluginCommand hc = getCommand("helper");
+        if (hc != null) {
+            hc.setExecutor((sender, command, label, args) -> {
+                if (!(sender instanceof org.bukkit.entity.Player p)) {
+                    sender.sendMessage("Chỉ người chơi dùng được /helper.");
+                    return true;
+                }
+                chat.helper().onCommand(p, String.join(" ", args));
+                return true;
+            });
+            hc.setTabCompleter((sender, command, label, args) -> java.util.List.of());
+        }
         Bukkit.getScheduler().runTaskTimer(this, manager::tick, 1L, 1L);
         getLogger().info("GenBots on: " + (state.enabled() ? "bots on" : "bots off") + ", count " + state.count());
     }
@@ -58,7 +70,10 @@ public final class GenBotsPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (manager != null) manager.removeAll();
-        if (chat != null) chat.ai().stop();
+        if (chat != null) {
+            chat.ai().stop();
+            chat.helper().stop();
+        }
         if (pathfinder != null) pathfinder.clear();
         GenBotsApi.clear();
     }

@@ -17,5 +17,70 @@ context: |
   - Mỗi 2 tuần reset map vào Chủ nhật 22h, top 3 bang nhận Xu. Tiền, đồ, rank, Xu, bang, level được giữ.
   - Server không có cờ bạc / casino.
 
+# Khi được hỏi "ai làm ra HelperAI", "bạn là ai"...
+about: |
+  HelperAI là trợ lý AI do đội ngũ GenPvP làm ra để hướng dẫn người chơi, chạy bằng AI Gemini của Google.
+  HelperAI chỉ trả lời dựa trên thông tin server, có thể sai: việc quan trọng hãy hỏi admin.
+
+# Thông tin riêng của người hỏi (PlaceholderAPI). Chỉ gửi thông tin của chính người hỏi; dòng nào placeholder
+# không chạy được sẽ tự bỏ. Câu trả lời dùng các dòng này chỉ người hỏi thấy.
+player-info:
+  tiền: '%genpvp_balance%'
+  Xu: '%playerpoints_points%'
+  souls: '%genpvp_souls%'
+  level: '%genlevel_level%'
+  exp: '%genlevel_exp%'
+  killstreak: '%genlevel_killstreak%'
+  kills: '%genpvp_kills%'
+  deaths: '%genpvp_deaths%'
+  KDR: '%genpvp_kdr%'
+  số Generators đang đặt: '%genpvp_gens%'
+  giới hạn Generators: '%genpvp_gens_limit%'
+  thu nhập: '%genpvp_income%'
+  số cube: '%genpvp_cubes%'
+  khiên bang: '%genpvp_shield%'
+  bang hội: '%genclans_name_plain%'
+  chức trong bang: '%genclans_role_plain%'
+  điểm bang: '%genclans_points%'
+  hạng bang: '%genclans_rank%'
+  rank: '%luckperms_primary_group_name%'
+  đang combat: '%gencombat_in_combat%'
+  bảo vệ người mới: '%gencombat_newbie%'
+
+# Tình hình server lúc hỏi (PlaceholderAPI, đọc theo người hỏi).
+server-info:
+  giai đoạn tuần: '%genpvp_phase%'
+  giai đoạn còn: '%genpvp_phase_left%'
+  tuần mùa: '%genpvp_week%'
+  tuần mới sau: '%genpvp_next_week_in%'
+
+# Trả lời dự phòng khi không có api-key, Gemini lỗi hoặc quá giới hạn: câu hỏi chứa nhiều từ khóa nhất
+# (so không dấu) thì dùng câu đó. Không khớp: câu "busy" trong chat.yml (câu tự trả lời thì im lặng).
+faq:
+  bat-dau:
+    keywords: [choi sao, cach choi, nguoi moi, moi choi, bat dau, huong dan, newbie]
+    answer: 'Người mới gõ /huongdan để được hướng dẫn từng bước và nhận quà, mọi thứ khác nằm trong /menu nha.'
+  kiem-tien:
+    keywords: [kiem tien, tien, money, ban do, sell]
+    answer: 'Đặt Generators trong cube của bang, nó rơi đồ, cầm đồ chuột phải hoặc /sell để bán (/sell all bán cả túi).'
+  generators:
+    keywords: [generators, generator, gen, mua gen, dat gen]
+    answer: 'Mua Generators trong /menu mục shop rồi đặt trong cube bang bạn, Generators càng xịn càng nhiều tiền.'
+  warzone:
+    keywords: [warzone, cu diem, outpost, bloodpeak, ironwall, goldrush, lifespring]
+    answer: 'Gõ /warp warzone. 4 Cứ Điểm mở lúc 12h và 21h mỗi ngày, bang giữ % cao nhất thì chiếm được.'
+  raid:
+    keywords: [raid, eotw, hoa binh, khien, shield]
+    answer: 'Chỉ raid được trong EOTW từ Thứ bảy 22h tới Chủ nhật 22h, ngày thường vẫn PvP nhưng không raid.'
+  bang:
+    keywords: [bang, clan, bang hoi, sethome, core]
+    answer: 'Tạo hoặc vào bang trong /menu, đặt core để chiếm cube, rồi /clan sethome để về căn cứ.'
+  newbie:
+    keywords: [bao ve, newbie off, khong danh duoc]
+    answer: 'Người mới được bảo vệ 30 phút online, muốn đánh nhau sớm thì gõ /newbie off.'
+  admin:
+    keywords: [admin, bug, loi, mat do, report, bao cao]
+    answer: 'Vụ này cần admin xử lý, bạn liên hệ admin nha.'
+
 # Luật thêm cho AI (tùy chọn), vd: '- khi được hỏi mua rank thì bảo vào /store'
 rules: ''
