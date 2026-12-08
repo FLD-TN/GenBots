@@ -59,6 +59,9 @@ public final class ClanLife {
     private int baseRadius = 160;
     private double leaveChance = 0.03;
     private double disbandChance = 0.02;
+    private double warzoneChance = 0.12;
+    /** Clan bots off to the warzone: not called home before this time. */
+    private final Map<UUID, Long> away = new HashMap<>();
     private final Map<UUID, UUID> leaders = new HashMap<>();
     private final Map<UUID, Long> nextAt = new HashMap<>();
     private final Map<UUID, Long> pending = new HashMap<>();
@@ -85,6 +88,7 @@ public final class ClanLife {
         maxMembers = Math.max(2, c.integer("clans.max-members", 4));
         baseRadius = Math.max(32, c.integer("clans.base-radius", 160));
         leaveChance = c.num("clans.leave-chance", 0.03);
+        warzoneChance = c.num("clans.warzone-chance", 0.12);
         disbandChance = c.num("clans.disband-chance", 0.02);
     }
 
@@ -161,16 +165,28 @@ public final class ClanLife {
             else if (r.nextDouble() < 0.3) tpaToLeader(b, clan);
             return;
         }
+        // owner 08/12: clan bots live at their base: a wall of protection blocks around it, AFK inside (Brain idle
+        // brings them home with /clan home); now and then out to the warzone map generators
+        Location core = nearestCore(b, cores);
+        boolean atBase = core != null && p.getWorld() == core.getWorld() && p.getLocation().distanceSquared(core) < 20 * 20;
+        if (atBase && wallMissing(core) > 0 && r.nextDouble() < 0.85) {
+            fortify(b, core, null);
+            return;
+        }
         double roll = r.nextDouble();
-        if (roll < 0.4) farmAtBase(b, cores);
-        else if (roll < 0.6 && (has(p, it -> isKind(it, GenItems.Kind.GENERATOR)) || has(p, it -> isKind(it, GenItems.Kind.PROTECTION)))) buildAtBase(b, cores, false);
-        else if (roll < 0.8) farmWarzone(b);
-        else if (roll < 0.83 && leads) {
+        if (roll < warzoneChance) {
+            away.put(b.uuid(), System.currentTimeMillis() + (180 + r.nextInt(180)) * 1000L);
+            farmWarzone(b);
+        } else if (roll < warzoneChance + 0.15 && atBase && has(p, it -> isKind(it, GenItems.Kind.GENERATOR))) {
+            buildAtBase(b, cores, false);
+        } else if (roll < warzoneChance + 0.35 && atBase) {
+            p.performCommand("sell all");
+        } else if (roll < warzoneChance + 0.38 && leads) {
             // more member slots, paid from what the bot sold (GenClans says no when the money is short)
             p.performCommand("clan nangcap");
             MenuClicker.confirmLater(plugin, p, 6);
         }
-        else if (roll < 0.83 + leaveChance && !leads) leave(b);
+        else if (roll > 1 - leaveChance && !leads) leave(b);
         else if (leads && GenMenuApi.clanMembers(clan).size() <= 1 && roll > 1 - disbandChance) disband(b);
     }
 
@@ -350,9 +366,18 @@ public final class ClanLife {
                     }
                     plugin.getLogger().info("[clans] " + nb.name() + " claimed a cube for " + clanName(clan) + " at "
                             + f.core().getBlockX() + " " + f.core().getBlockY() + " " + f.core().getBlockZ());
-                    np.performCommand("clan sethome");
                     plugin.chat().say(nb, "clan-base");
-                    buildAt(nb, f.core(), true);
+                    Location core = f.core().getBlock().getLocation();
+                    // generators by the core first, then the wall (it ends with /clan sethome inside)
+                    goInside(nb, core, () -> {
+                        Bot nb2 = plugin.manager().bot(id);
+                        if (nb2 == null) return;
+                        int took = buildAt(nb2, core, true);
+                        later(took + 20, () -> {
+                            Bot nb3 = plugin.manager().bot(id);
+                            if (nb3 != null) fortify(nb3, core, null);
+                        });
+                    });
                 });
             });
         });
@@ -391,76 +416,57 @@ public final class ClanLife {
     }
 
     private void buildAtBase(Bot b, List<BlockPos> cores, boolean first) {
-        BlockPos c = cores.get(r.nextInt(cores.size()));
-        World w = Bukkit.getWorld(c.world());
-        if (w == null || w != b.player().getWorld()) {
+        Location core = nearestCore(b, cores);
+        if (core == null) return;
+        if (core.getWorld() != b.player().getWorld()) {
             b.player().performCommand("clan home");
             return;
         }
-        Location core = new Location(w, c.x(), c.y(), c.z());
-        Location stand = plugin.pathfinder().randomSpot(core, 3, r);
-        if (stand == null) return;
         UUID id = b.uuid();
-        b.brain().travel(stand, 1.2, () -> {
+        goInside(b, core, () -> {
             Bot nb = plugin.manager().bot(id);
             if (nb != null) buildAt(nb, core, first);
         });
     }
 
     /**
-     * Around a core: generators on free floor spots, a protection block or two, and once a chest with the spare
-     * items of the bag. One placement every few ticks, like a player clicking.
+     * From inside the base: generators on the ring 2 blocks out (GenCore: generators keep 1 block from the core),
+     * and once a chest with the spare items of the bag. One placement every few ticks, like a player clicking.
+     * Returns the ticks it takes.
      */
-    private void buildAt(Bot b, Location core, boolean first) {
+    private int buildAt(Bot b, Location core, boolean first) {
         Player p = b.player();
         List<Block> spots = new ArrayList<>();
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dz = -3; dz <= 3; dz++) {
-                if (Math.abs(dx) < 2 && Math.abs(dz) < 2) continue;
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.max(Math.abs(dx), Math.abs(dz)) != 2) continue;
                 Block floor = core.clone().add(dx, -1, dz).getBlock();
                 Block at = floor.getRelative(BlockFace.UP);
-                if (floor.getType().isSolid() && at.getType().isAir() && at.getRelative(BlockFace.UP).getType().isAir()
-                        && at.getLocation().distanceSquared(p.getLocation()) < 4.2 * 4.2) {
+                if (floor.getType().isSolid() && at.getType().isAir()
+                        && at.getLocation().add(0.5, 0.5, 0.5).distanceSquared(p.getEyeLocation()) < 4.3 * 4.3) {
                     spots.add(floor);
                 }
             }
         }
         java.util.Collections.shuffle(spots, r);
-        b.brain().stay(40 + spots.size() * 8, true);
-        int[] delay = {10};
+        int delay = 10;
         int placed = 0;
         for (Block floor : spots) {
-            if (placed >= 6) break;
-            Predicate<ItemStack> what = placed < 4 ? it -> isKind(it, GenItems.Kind.GENERATOR) : it -> isKind(it, GenItems.Kind.PROTECTION);
+            if (placed >= 4) break;
             placed++;
-            later(delay[0], () -> {
+            later(delay, () -> {
                 if (!p.isOnline() || p.isDead()) return;
-                if (hold(p, what)) b.body().useOn(floor, BlockFace.UP);
+                if (hold(p, it -> isKind(it, GenItems.Kind.GENERATOR))) b.body().useOn(floor, BlockFace.UP);
             });
-            delay[0] += 8 + r.nextInt(10);
+            delay += 8 + r.nextInt(10);
         }
-        // owner 08/12: the core wrapped in protection blocks (the ring around it)
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) continue;
-                Block floor = core.clone().add(dx, -1, dz).getBlock();
-                Block at = floor.getRelative(BlockFace.UP);
-                if (!floor.getType().isSolid() || !at.getType().isAir()) continue;
-                if (at.getLocation().add(0.5, 0, 0.5).distanceSquared(p.getLocation()) < 1.2) continue;
-                later(delay[0], () -> {
-                    if (!p.isOnline() || p.isDead()) return;
-                    if (hold(p, it -> isKind(it, GenItems.Kind.PROTECTION))) b.body().useOn(floor, BlockFace.UP);
-                });
-                delay[0] += 6 + r.nextInt(8);
-            }
+        if ((first || !chestPlaced.containsKey(b.uuid())) && spots.size() > placed) {
+            Block floor = spots.get(spots.size() - 1);
+            later(delay + 10, () -> placeChest(b, floor));
+            delay += 20;
         }
-        b.brain().stay(delay[0] + 40, true);
-        if (first || !chestPlaced.containsKey(b.uuid())) {
-            Block floor = spots.isEmpty() ? null : spots.get(spots.size() - 1);
-            if (floor != null) {
-                later(delay[0] + 10, () -> placeChest(b, floor));
-            }
-        }
+        b.brain().stay(delay + 40, true);
+        return delay;
     }
 
     /** A chest by the base with what it carries spare (generators and blocks it could not place, extra food). */
@@ -484,30 +490,231 @@ public final class ClanLife {
         }
     }
 
-    /** /clan home now and then, then stands by the generators (drops get picked up walking), then /sell all. */
-    private void farmAtBase(Bot b, List<BlockPos> cores) {
-        BlockPos c = cores.get(r.nextInt(cores.size()));
-        Player p = b.player();
-        World w = Bukkit.getWorld(c.world());
-        if (w == null) return;
-        if (p.getWorld() != w || p.getLocation().distanceSquared(new Location(w, c.x(), c.y(), c.z())) > 60 * 60) {
-            p.performCommand("clan home");
-            nextAt.put(b.uuid(), System.currentTimeMillis() + 15_000L);
+    // ---- the wall ---------------------------------------------------------------------------------------------------
+
+    /** Wall ring: 3 blocks out from the core (GenCore core.place-gap 2: protection blocks keep 2 blocks away). */
+    private static final int WALL = 3;
+    private static final int WALL_HIGH = 2;
+
+    private record WallSpot(Block click, Block at, int layer) {
+    }
+
+    /** Wall blocks still to place around this core (where there is ground to build on). */
+    private List<WallSpot> wallTodo(Location core) {
+        List<WallSpot> out = new ArrayList<>();
+        for (int layer = 0; layer < WALL_HIGH; layer++) {
+            for (int dx = -WALL; dx <= WALL; dx++) {
+                for (int dz = -WALL; dz <= WALL; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != WALL) continue;
+                    Block at = core.clone().add(dx, layer, dz).getBlock();
+                    if (!at.getType().isAir()) continue;
+                    Block below = at.getRelative(BlockFace.DOWN);
+                    // the first layer stands on solid ground; the second on the first (placed before it)
+                    if (layer == 0 && !below.getType().isSolid()) continue;
+                    if (layer > 0) {
+                        Block ground = core.clone().add(dx, -1, dz).getBlock();
+                        if (!ground.getType().isSolid()) continue;
+                    }
+                    out.add(new WallSpot(below, at, layer));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** A protection block that is a full block (no plate, door, gate: the wall is stacked). */
+    private static boolean wallBlock(ItemStack it) {
+        return isKind(it, GenItems.Kind.PROTECTION) && it.getType().isOccluding();
+    }
+
+    private int wallMissing(Location core) {
+        return wallTodo(core).size();
+    }
+
+    /**
+     * Wraps the base: a wall of protection blocks 2 high, 3 blocks out from the core (generators inside it), built
+     * from the four spots inside next to the core, then /clan sethome there so /clan home lands inside.
+     */
+    private void fortify(Bot b, Location core, Runnable done) {
+        List<WallSpot> todo = wallTodo(core);
+        if (todo.isEmpty()) {
+            if (done != null) done.run();
             return;
         }
-        Location stand = plugin.pathfinder().randomSpot(new Location(w, c.x(), c.y(), c.z()), 4, r);
-        if (stand == null) return;
+        Player p = b.player();
+        int have = 0;
+        for (ItemStack it : p.getInventory().getContents()) if (wallBlock(it)) have += it.getAmount();
+        if (have < todo.size()) restock(p, todo.size() - have + 8);
+        List<Location> stands = insideSpots(core);
+        if (stands.isEmpty()) return;
+        // each block from the inside spot nearest to it
+        Map<Location, List<WallSpot>> byStand = new java.util.LinkedHashMap<>();
+        for (Location s0 : stands) byStand.put(s0, new ArrayList<>());
+        for (WallSpot w : todo) {
+            Location best = null;
+            double bd = Double.MAX_VALUE;
+            Location c = w.at().getLocation().add(0.5, 0.5, 0.5);
+            for (Location s0 : stands) {
+                double d = s0.distanceSquared(c);
+                if (d < bd) {
+                    bd = d;
+                    best = s0;
+                }
+            }
+            byStand.get(best).add(w);
+        }
+        List<Map.Entry<Location, List<WallSpot>>> legs = new ArrayList<>();
+        for (Map.Entry<Location, List<WallSpot>> e : byStand.entrySet()) {
+            if (e.getValue().isEmpty()) continue;
+            e.getValue().sort(java.util.Comparator.comparingInt(WallSpot::layer));
+            legs.add(e);
+        }
         UUID id = b.uuid();
-        b.brain().travel(stand, 1.0, () -> {
+        pending.put(id, System.currentTimeMillis() + 3 * 60_000L);
+        wallLeg(id, legs, 0, core, done);
+    }
+
+    private void wallLeg(UUID id, List<Map.Entry<Location, List<WallSpot>>> legs, int i, Location core, Runnable done) {
+        Bot b = plugin.manager().bot(id);
+        if (b == null || !b.body().placed()) {
+            pending.remove(id);
+            return;
+        }
+        if (i >= legs.size()) {
+            pending.remove(id);
+            Player p = b.player();
+            if (p.getLocation().distanceSquared(core) < 3 * 3) p.performCommand("clan sethome");
+            int left = wallMissing(core);
+            if (left == 0) plugin.getLogger().info("[clans] " + b.name() + " walled the base of " + clanName(GenMenuApi.clanOf(id)));
+            else plugin.getLogger().fine("[clans] " + b.name() + " wall: " + left + " blocks left");
+            b.brain().stay(200 + r.nextInt(400), false);
+            if (done != null) done.run();
+            return;
+        }
+        Location stand = legs.get(i).getKey();
+        List<WallSpot> spots = legs.get(i).getValue();
+        Runnable place = () -> {
             Bot nb = plugin.manager().bot(id);
             if (nb == null) return;
-            int ticks = (60 + r.nextInt(120)) * 20;
-            nb.brain().stay(ticks, true);
-            later(ticks + 20, () -> {
-                Bot nb2 = plugin.manager().bot(id);
-                if (nb2 != null && !nb2.brain().busy()) nb2.player().performCommand("sell all");
-            });
-        });
+            Player p = nb.player();
+            int delay = 6;
+            for (WallSpot w : spots) {
+                later(delay, () -> {
+                    if (!p.isOnline() || p.isDead() || !w.at().getType().isAir() || w.click().getType().isAir()) return;
+                    if (hold(p, ClanLife::wallBlock)) nb.body().useOn(w.click(), BlockFace.UP);
+                });
+                delay += 5 + r.nextInt(6);
+            }
+            nb.brain().stay(delay + 20, false);
+            later(delay + 10, () -> wallLeg(id, legs, i + 1, core, done));
+        };
+        moveTo(b, stand, place);
+    }
+
+    /** More protection blocks in the bag (as a player buys them in /shop): the cheaper kinds. */
+    private void restock(Player p, int amount) {
+        try {
+            GenCorePlugin gc = GenCorePlugin.instance();
+            List<com.dex.gencore.config.Types.Protection> ps = new ArrayList<>(gc.types().protections());
+            ps.removeIf(x -> x.tier() > 3);
+            if (ps.isEmpty()) return;
+            var pr = ps.get(r.nextInt(ps.size()));
+            while (amount > 0) {
+                int n = Math.min(64, amount);
+                p.getInventory().addItem(gc.items().protection(pr, n));
+                amount -= n;
+            }
+        } catch (Throwable ignored) {
+            // GenCore changed its item API
+        }
+    }
+
+    // ---- at the base ------------------------------------------------------------------------------------------------
+
+    /** The spots right by the core, inside the wall (the four corners, where the bot stands). */
+    private static List<Location> insideSpots(Location core) {
+        List<Location> out = new ArrayList<>();
+        int[][] corners = {{1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] c : corners) {
+            Block at = core.clone().add(c[0], 0, c[1]).getBlock();
+            if (!at.getRelative(BlockFace.DOWN).getType().isSolid() || !at.getType().isAir()
+                    || !at.getRelative(BlockFace.UP).getType().isAir()) continue;
+            out.add(at.getLocation().add(0.5, 0, 0.5));
+            if (out.size() >= 4) break;
+        }
+        return out;
+    }
+
+    private void goInside(Bot b, Location core, Runnable then) {
+        List<Location> in = insideSpots(core);
+        if (in.isEmpty()) {
+            then.run();
+            return;
+        }
+        Location to = in.get(r.nextInt(in.size()));
+        moveTo(b, to, then);
+    }
+
+    /** To a spot by the core: far = travel there, then the last steps exactly. */
+    private void moveTo(Bot b, Location to, Runnable then) {
+        Location me = b.player().getLocation();
+        if (me.getWorld() == to.getWorld() && me.distanceSquared(to) < 0.8 * 0.8) {
+            then.run();
+            return;
+        }
+        UUID id = b.uuid();
+        Runnable last = () -> {
+            Bot nb = plugin.manager().bot(id);
+            if (nb == null) return;
+            if (nb.player().getLocation().distanceSquared(to) < 0.8 * 0.8) then.run();
+            else nb.brain().walkTo(to, 0.5, then);
+        };
+        if (me.getWorld() == to.getWorld() && me.distanceSquared(to) < 14 * 14) last.run();
+        else b.brain().travel(to, 2.0, last);
+    }
+
+    private static Location nearestCore(Bot b, List<BlockPos> cores) {
+        Location best = null;
+        double bd = Double.MAX_VALUE;
+        Location me = b.player().getLocation();
+        for (BlockPos c : cores) {
+            World w = Bukkit.getWorld(c.world());
+            if (w == null) continue;
+            Location l = new Location(w, c.x(), c.y(), c.z());
+            double d = w == me.getWorld() ? l.distanceSquared(me) : 1e12;
+            if (best == null || d < bd) {
+                best = l;
+                bd = d;
+            }
+        }
+        return best;
+    }
+
+    /** The base of a clan bot (its clan's core nearest to it), or null. */
+    public Location baseOf(Bot b) {
+        if (!enabled) return null;
+        UUID clan = GenMenuApi.clanOf(b.uuid());
+        if (clan == null) return null;
+        List<BlockPos> cores = GenMenuApi.clanCores(clan);
+        return cores.isEmpty() ? null : nearestCore(b, cores);
+    }
+
+    /** A spot inside the base to stand AFK at, or null. */
+    public Location afkSpot(Location core) {
+        List<Location> in = insideSpots(core);
+        return in.isEmpty() ? null : in.get(r.nextInt(in.size()));
+    }
+
+    /** Off to the warzone for a while: Brain does not call it home yet. */
+    public boolean away(Bot b) {
+        Long t = away.get(b.uuid());
+        return t != null && System.currentTimeMillis() < t;
+    }
+
+    /** Building the wall or claiming: Brain leaves it be. */
+    public boolean working(Bot b) {
+        Long t = pending.get(b.uuid());
+        return t != null && System.currentTimeMillis() < t;
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------

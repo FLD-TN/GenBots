@@ -254,6 +254,9 @@ clans:
   base-radius: 160
   leave-chance: 0.03
   disband-chance: 0.02
+  # BOT bang có base: AFK trong base (sau tường khối thủ cao 2, cách lõi 3 ô); mỗi lượt quyết định có chừng này
+  # cơ hội ra warzone farm Generators bản đồ vài phút rồi /clan home về
+  warzone-chance: 0.12
 
 # Hoạt động: gen bản đồ, sự kiện (KOTH, Cứ Điểm, boss, Treasure), hòm tiếp tế.
 activities:

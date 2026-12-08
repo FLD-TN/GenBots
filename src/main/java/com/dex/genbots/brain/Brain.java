@@ -346,6 +346,7 @@ public final class Brain {
             spawnAfk(p);
             return;
         }
+        if (bot.role() == com.dex.genbots.bot.Role.CLAN && baseAfk(p)) return;
         if (bot.role() == com.dex.genbots.bot.Role.ROAM && maybeSwitchWorld(p)) return;
         Settings.WorldRule rule = cfg().rule(p.getWorld().getName());
         if (inSafeSpot(p)) {
@@ -382,6 +383,62 @@ public final class Brain {
                 }
             }
         }
+    }
+
+    private long homeCmdAt;
+    private long insideTryAt;
+
+    /**
+     * A clan bot with a base (owner 08/12): home with /clan home, then AFK inside the wall by the core, now and then
+     * a few steps or a look around. False when it has no base or is off to the warzone (then it lives as before).
+     */
+    private boolean baseAfk(Player p) {
+        com.dex.genbots.social.ClanLife clans = plugin.clans();
+        if (clans == null || clans.away(bot) || clans.working(bot)) return false;
+        Location core = clans.baseOf(bot);
+        if (core == null) return false;
+        long now = System.currentTimeMillis();
+        if (p.getWorld() != core.getWorld() || p.getLocation().distanceSquared(core) > 24 * 24) {
+            if (now - homeCmdAt > 30_000L) {
+                homeCmdAt = now;
+                p.performCommand("clan home");
+            }
+            // the teleport may wait a few seconds
+            set(State.AFK, 100);
+            return true;
+        }
+        Location me = p.getLocation();
+        double flat = Math.pow(me.getX() - (core.getX() + 0.5), 2) + Math.pow(me.getZ() - (core.getZ() + 0.5), 2);
+        if (flat > 2.2 * 2.2 && now - insideTryAt > 60_000L) {
+            insideTryAt = now;
+            Location to = clans.afkSpot(core);
+            if (to != null) {
+                set(State.WANDER, 0);
+                destPoint = null;
+                goTo(to, 0.6, null, () -> set(State.AFK, cfg().afkSeconds.roll(r) * 40));
+                return true;
+            }
+        }
+        if (r.nextDouble() < 0.2) {
+            Location to = clans.afkSpot(core);
+            if (to != null && flat <= 2.2 * 2.2) {
+                set(State.WANDER, 0);
+                destPoint = null;
+                goTo(to, 0.6, null, () -> set(State.AFK, cfg().afkSeconds.roll(r) * 40));
+                return true;
+            }
+        }
+        // long AFK by the core, as players leave their account at the base
+        set(r.nextDouble() < 0.25 ? State.FARM : State.AFK, cfg().afkSeconds.roll(r) * 40);
+        return true;
+    }
+
+    /** Walks a short way, exactly (within {@code reach}); for the base, where a few blocks matter. */
+    public void walkTo(Location to, double reach, Runnable onArrive) {
+        if (to.getWorld() != bot.player().getWorld()) return;
+        cancelMission();
+        set(State.GOTO, 0);
+        goTo(to, reach, null, onArrive);
     }
 
     /** A spawn bot: back to the spawn world, then about the spawn: standing, a few steps, an NPC now and then. */
