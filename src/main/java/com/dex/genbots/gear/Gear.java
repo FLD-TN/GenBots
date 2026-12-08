@@ -47,7 +47,8 @@ public final class Gear {
     private double coreChance = 0.3;
     private double protectionChance = 0.5;
     private double arrowsChance = 0.5;
-    private double blocksChance = 0.6;
+    private double laddersChance = 0.6;
+    private double scaffoldChance = 0.5;
     private double repairAt = 0.7;
 
     public void load(Cfg c) {
@@ -59,7 +60,8 @@ public final class Gear {
         coreChance = c.num("gear.bag.core-chance", 0.3);
         protectionChance = c.num("gear.bag.protection-chance", 0.5);
         arrowsChance = c.num("gear.bag.arrows-chance", 0.5);
-        blocksChance = c.num("gear.bag.blocks-chance", 0.6);
+        laddersChance = c.num("gear.bag.ladders-chance", 0.6);
+        scaffoldChance = c.num("gear.bag.scaffolding-chance", 0.5);
         repairAt = c.num("gear.repair-at", 0.7);
     }
 
@@ -118,11 +120,9 @@ public final class Gear {
                 // GenCore changed its item API: the bag just has no GenPvP items
             }
         }
-        // plain blocks to pillar up / bridge when stuck
-        if (r.nextDouble() < blocksChance) {
-            Material[] blocks = {Material.COBBLESTONE, Material.DIRT, Material.OAK_PLANKS, Material.STONE};
-            inv.addItem(new ItemStack(blocks[r.nextInt(blocks.length)], 16 + r.nextInt(17)));
-        }
+        // utility items (placeable in any cube) to climb when stuck: ladders on walls, scaffolding columns
+        if (r.nextDouble() < laddersChance) inv.addItem(new ItemStack(Material.LADDER, 8 + r.nextInt(17)));
+        if (r.nextDouble() < scaffoldChance) inv.addItem(new ItemStack(Material.SCAFFOLDING, 8 + r.nextInt(17)));
         if (r.nextDouble() < arrowsChance) inv.addItem(new ItemStack(Material.ARROW, 8 + r.nextInt(17)));
         inv.addItem(new ItemStack(FOODS[r.nextInt(FOODS.length)], 2 + r.nextInt(7)));
         equipBest(p);
@@ -313,6 +313,6 @@ public final class Gear {
         if (isArmor(m)) return armorScore(it) > armorScore(p.getInventory().getItem(m.getEquipmentSlot())) + 0.01;
         if (n.endsWith("_SWORD") || n.endsWith("_AXE")) return weaponScore(it) > weaponScore(p.getInventory().getItem(0));
         return m.isEdible() || m == Material.ARROW || m == Material.GOLDEN_APPLE || m == Material.ENCHANTED_GOLDEN_APPLE
-                || m == Material.ENDER_PEARL || m == Material.TOTEM_OF_UNDYING || (it.hasItemMeta() && it.getItemMeta().hasDisplayName());
+                || m == Material.ENDER_PEARL || m == Material.LADDER || m == Material.SCAFFOLDING || m == Material.TOTEM_OF_UNDYING || (it.hasItemMeta() && it.getItemMeta().hasDisplayName());
     }
 }

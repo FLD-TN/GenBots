@@ -257,7 +257,7 @@ public final class Brain {
         }
         if (fighter.tick()) return;
         if (begTick(p, in)) return;
-        if (pillarTick(p, in)) return;
+        if (climbTick(p, in)) return;
         if (state == State.FLEE) {
             fleeTick(p, in);
             return;
@@ -638,7 +638,7 @@ public final class Brain {
         }
         if (maxX - minX > 1.5 || maxZ - minZ > 1.5) return false;
         trail.clear();
-        if (mission && state == State.GOTO && dest != null && dest.getY() - l.getY() >= 2 && startPillar(p, dest)) {
+        if (state == State.GOTO && dest != null && dest.getY() - l.getY() >= 2 && startClimb(p, dest)) {
             stopNav();
             return false;
         }
@@ -657,62 +657,233 @@ public final class Brain {
         return true;
     }
 
-    // ---- pillar up (stuck below the target: jump and put a block under the feet, as players do) ------------------
+    // ---- climbing (stuck below the target): ladders on a wall, else a scaffolding column, as players do -------------
+    // Only utility items go anywhere on the base map (GenCore cube.place-anywhere), so no plain blocks.
 
-    private int pillar;
-    private int pillarTicks;
-    private double pillarY;
+    private enum Climb { NONE, LADDER, SCAFFOLD_BUILD, SCAFFOLD_UP }
 
-    private boolean startPillar(Player p, Location target) {
-        int slot = blockSlot(p);
-        if (slot < 0) return false;
-        p.getInventory().setHeldItemSlot(slot);
-        pillar = Math.min(6, (int) Math.ceil(target.getY() - p.getLocation().getY()));
-        pillarTicks = 0;
-        pillarY = p.getLocation().getY();
+    private Climb climb = Climb.NONE;
+    private org.bukkit.block.BlockFace climbDir;
+    private org.bukkit.block.Block climbCol;
+    private int climbTop;
+    private int climbPlaced;
+    private int climbHeight;
+    private int climbTicks;
+    private boolean climbBack;
+    private long noLadderUntil;
+
+    private boolean startClimb(Player p, Location target) {
+        if (climb != Climb.NONE) return true;
+        org.bukkit.block.BlockFace dir = cardinal(Angles.yawTo(p.getLocation().getX(), p.getLocation().getZ(),
+                target.getX(), target.getZ()));
+        org.bukkit.block.Block feet = p.getLocation().getBlock();
+        org.bukkit.block.Block wall = feet.getRelative(dir);
+        climbTop = target.getBlockY();
+        climbTicks = 0;
+        climbDir = dir;
+        int ladder = slotOf(p, org.bukkit.Material.LADDER);
+        if (ladder >= 0 && System.currentTimeMillis() > noLadderUntil && wall.getType().isSolid() && wall.getRelative(org.bukkit.block.BlockFace.UP).getType().isSolid()
+                && feet.getType().isAir()) {
+            p.getInventory().setHeldItemSlot(ladder);
+            climbCol = feet;
+            climbPlaced = feet.getY() - 1;
+            climbBack = true;
+            climb = Climb.LADDER;
+            return true;
+        }
+        int scaffold = slotOf(p, org.bukkit.Material.SCAFFOLDING);
+        org.bukkit.block.Block front = wall;
+        if (scaffold < 0 || !front.getType().isAir() || !front.getRelative(org.bukkit.block.BlockFace.UP).getType().isAir()) {
+            front = null;
+            // the side ways: a free spot next to the bot for the column
+            if (scaffold >= 0) {
+                for (org.bukkit.block.BlockFace f : new org.bukkit.block.BlockFace[] {org.bukkit.block.BlockFace.NORTH,
+                        org.bukkit.block.BlockFace.EAST, org.bukkit.block.BlockFace.SOUTH, org.bukkit.block.BlockFace.WEST}) {
+                    org.bukkit.block.Block c = feet.getRelative(f);
+                    if (c.getType().isAir() && c.getRelative(org.bukkit.block.BlockFace.UP).getType().isAir()
+                            && c.getRelative(org.bukkit.block.BlockFace.DOWN).getType().isSolid()) {
+                        front = c;
+                        climbDir = f;
+                        break;
+                    }
+                }
+            }
+            if (front == null) return false;
+        }
+        if (!front.getRelative(org.bukkit.block.BlockFace.DOWN).getType().isSolid()) return false;
+        p.getInventory().setHeldItemSlot(scaffold);
+        climbCol = front;
+        climbHeight = Math.min(10, Math.max(2, climbTop - front.getY() + 1));
+        climbPlaced = 0;
+        climb = Climb.SCAFFOLD_BUILD;
         return true;
     }
 
-    /** A hotbar slot with a plain full block (no generator / core / protection item of GenCore). */
-    private static int blockSlot(Player p) {
+    private static org.bukkit.block.BlockFace cardinal(float yaw) {
+        float y = Angles.wrap(yaw);
+        if (y >= -45f && y < 45f) return org.bukkit.block.BlockFace.SOUTH;
+        if (y >= 45f && y < 135f) return org.bukkit.block.BlockFace.WEST;
+        if (y >= -135f && y < -45f) return org.bukkit.block.BlockFace.EAST;
+        return org.bukkit.block.BlockFace.NORTH;
+    }
+
+    private static float yawOf(org.bukkit.block.BlockFace f) {
+        return switch (f) {
+            case SOUTH -> 0f;
+            case WEST -> 90f;
+            case NORTH -> 180f;
+            default -> -90f;
+        };
+    }
+
+    private static int slotOf(Player p, org.bukkit.Material m) {
+        org.bukkit.inventory.PlayerInventory inv = p.getInventory();
         for (int i = 0; i < 9; i++) {
-            org.bukkit.inventory.ItemStack it = p.getInventory().getItem(i);
-            if (it == null || !it.getType().isBlock() || !it.getType().isSolid() || !it.getType().isOccluding()) continue;
-            if (it.hasItemMeta() && (it.getItemMeta().hasDisplayName() || it.getItemMeta().hasLore())) continue;
-            return i;
+            org.bukkit.inventory.ItemStack it = inv.getItem(i);
+            if (it != null && it.getType() == m) return i;
+        }
+        for (int i = 9; i < 36; i++) {
+            org.bukkit.inventory.ItemStack it = inv.getItem(i);
+            if (it == null || it.getType() != m) continue;
+            // to the hotbar, as a player drags it down
+            int to = 8;
+            inv.setItem(i, inv.getItem(to));
+            inv.setItem(to, it);
+            return to;
         }
         return -1;
     }
 
-    private boolean pillarTick(Player p, Input in) {
-        if (pillar <= 0) return false;
+    private void endClimb() {
+        climb = Climb.NONE;
+        if (mission) nextLeg();
+        else set(State.IDLE, 10 + r.nextInt(20));
+    }
+
+    /** Ladders did not go up here: no ladders for a while, the next try is scaffolding. */
+    private boolean ladderFailed() {
+        climb = Climb.NONE;
+        noLadderUntil = System.currentTimeMillis() + 60_000L;
+        return false;
+    }
+
+    private boolean climbTick(Player p, Input in) {
+        if (climb == Climb.NONE) return false;
         in.clearMove();
-        in.pitch = turner.pitch(in.pitch, 90f, 2f);
-        if (++pillarTicks > 200 || blockSlot(p) < 0) {
-            pillar = 0;
+        if (++climbTicks > 400) {
+            climb = Climb.NONE;
             return false;
         }
-        boolean ground = ((org.bukkit.entity.Entity) p).isOnGround();
-        if (ground && p.getLocation().getY() < pillarY + 0.5) {
-            in.jump = true;
-            return true;
-        }
-        in.jump = false;
-        org.bukkit.block.Block feet = p.getLocation().getBlock();
-        org.bukkit.block.Block below = feet.getRelative(org.bukkit.block.BlockFace.DOWN);
-        if (!ground && p.getLocation().getY() - pillarY >= 1.05 && below.getType().isAir()
-                && below.getRelative(org.bukkit.block.BlockFace.DOWN).getType().isSolid()) {
-            bot.body().useOn(below.getRelative(org.bukkit.block.BlockFace.DOWN), org.bukkit.block.BlockFace.UP);
-        }
-        if (ground && p.getLocation().getY() >= pillarY + 0.9) {
-            pillar--;
-            pillarY = p.getLocation().getY();
-            if (pillar <= 0) {
-                if (mission) nextLeg();
+        Location l = p.getLocation();
+        float face = yawOf(climbDir);
+        switch (climb) {
+            case LADDER -> {
+                if (p.getInventory().getItemInMainHand().getType() != org.bukkit.Material.LADDER) {
+                    int s = slotOf(p, org.bukkit.Material.LADDER);
+                    if (s < 0) {
+                        climb = Climb.NONE;
+                        return false;
+                    }
+                    p.getInventory().setHeldItemSlot(s);
+                }
+                in.yaw = turner.yaw(in.yaw, face, 2f);
+                boolean inCell = l.getBlockX() == climbCol.getX() && l.getBlockZ() == climbCol.getZ();
+                if (climbBack) {
+                    // a step back from the wall first: a ladder does not go where the body touches it
+                    if (inCell) {
+                        in.forward = -1f;
+                        if (climbTicks > 40) return ladderFailed();
+                        return true;
+                    }
+                    climbBack = false;
+                }
+                // a ladder on the wall a step above the last one: in reach and not where the body is
+                int next = climbPlaced + 1;
+                org.bukkit.block.Block cell = climbCol.getWorld().getBlockAt(climbCol.getX(), next, climbCol.getZ());
+                org.bukkit.block.Block wall = cell.getRelative(climbDir);
+                boolean wallThere = wall.getType().isSolid();
+                if (wallThere && next <= l.getY() + 2.5 && (!inCell || next >= l.getY() + 1.85) && climbTicks % 4 == 0) {
+                    in.pitch = turner.pitch(in.pitch, next < l.getY() + 1 ? 30f : -30f, 2f);
+                    if (cell.getType() == org.bukkit.Material.LADDER || cell.getType().isAir()
+                            && bot.body().useOn(wall, climbDir.getOppositeFace())) {
+                        climbPlaced = next;
+                    } else if (!cell.getType().isAir()) {
+                        climbPlaced = next;
+                    } else if (climbPlaced < climbCol.getY() + 1 || climbPlaced < l.getBlockY()) {
+                        return ladderFailed();
+                    }
+                } else {
+                    in.pitch = turner.pitch(in.pitch, -25f, 2f);
+                }
+                // walk in once the first two are up, then forward + jump climbs
+                boolean ready = climbPlaced >= climbCol.getY() + 1;
+                in.forward = ready ? 1f : 0f;
+                in.jump = ready && inCell && climbPlaced >= l.getBlockY();
+                // over the top of the wall (or as high as the target): done
+                if (l.getBlockY() >= climbTop || (!wallThere && ((org.bukkit.entity.Entity) p).isOnGround()
+                        && l.getBlockY() > climbCol.getY())) {
+                    endClimb();
+                    return false;
+                }
+                return true;
+            }
+            case SCAFFOLD_BUILD -> {
+                Location c = climbCol.getLocation().add(0.5, 0, 0.5);
+                in.yaw = turner.yaw(in.yaw, Angles.yawTo(l.getX(), l.getZ(), c.getX(), c.getZ()), 2f);
+                in.pitch = turner.pitch(in.pitch, 55f, 2f);
+                if (climbTicks % 5 != 0) return true;
+                boolean ok;
+                if (climbPlaced == 0) {
+                    ok = climbCol.getType() == org.bukkit.Material.SCAFFOLDING
+                            || bot.body().useOn(climbCol.getRelative(org.bukkit.block.BlockFace.DOWN), org.bukkit.block.BlockFace.UP);
+                } else {
+                    // clicking the column with scaffolding in hand puts one more on its top
+                    ok = bot.body().useOn(climbCol, org.bukkit.block.BlockFace.UP);
+                }
+                if (!ok) {
+                    if (climbPlaced == 0) {
+                        climb = Climb.NONE;
+                        return false;
+                    }
+                    climb = Climb.SCAFFOLD_UP;
+                    return true;
+                }
+                if (++climbPlaced >= climbHeight || slotOf(p, org.bukkit.Material.SCAFFOLDING) < 0) climb = Climb.SCAFFOLD_UP;
+                return true;
+            }
+            case SCAFFOLD_UP -> {
+                Location c = climbCol.getLocation().add(0.5, 0, 0.5);
+                double dx = c.getX() - l.getX();
+                double dz = c.getZ() - l.getZ();
+                boolean inside = dx * dx + dz * dz < 0.12;
+                org.bukkit.block.Block at = l.getBlock();
+                int top = climbCol.getY() + climbPlaced;
+                if (!inside && l.getBlockY() < top) {
+                    // into the column
+                    in.yaw = turner.yaw(in.yaw, Angles.yawTo(l.getX(), l.getZ(), c.getX(), c.getZ()), 2f);
+                    in.pitch = turner.pitch(in.pitch, 10f, 2f);
+                    in.forward = (float) Math.min(1.0, Math.sqrt(dx * dx + dz * dz) * 2 + 0.2);
+                    if (((org.bukkit.entity.Entity) p).isOnGround() && at.getType() != org.bukkit.Material.SCAFFOLDING
+                            && climbTicks % 10 == 0) {
+                        in.jump = true;
+                    }
+                    return true;
+                }
+                in.pitch = turner.pitch(in.pitch, -20f, 2f);
+                if (l.getBlockY() < top) {
+                    // jump held inside scaffolding climbs it
+                    in.jump = true;
+                    return true;
+                }
+                // on the top: step off toward the target
+                if (dest != null) in.yaw = turner.yaw(in.yaw, Angles.yawTo(l.getX(), l.getZ(), dest.getX(), dest.getZ()), 2f);
+                endClimb();
+                return false;
+            }
+            default -> {
                 return false;
             }
         }
-        return true;
     }
 
     // ---- navigation ---------------------------------------------------------------------------------------------

@@ -223,8 +223,9 @@ gear:
     core-chance: 0.3
     protection-chance: 0.5
     arrows-chance: 0.5
-    # khối thường (đá, đất, gỗ) để xây trụ leo lên khi kẹt
-    blocks-chance: 0.6
+    # Thang / Giàn giáo để leo khi kẹt (chỉ đồ Utility đặt được ở mọi cube)
+    ladders-chance: 0.6
+    scaffolding-chance: 0.5
   # đồ đang mặc / cầm còn <= tỉ lệ này độ bền: ra khỏi combat thì BOT đứng vài giây rồi đồ được sửa (không dùng vật phẩm)
   repair-at: 0.7
 
