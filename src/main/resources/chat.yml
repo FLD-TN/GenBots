@@ -102,6 +102,11 @@ helper:
   command-usage: '%tag% &fGõ &e/helper <câu hỏi> &fđể hỏi riêng, vd: &e/helper cứ điểm mở lúc mấy giờ'
   off: '%tag% &cHelperAI đang tắt, hỏi admin giúp bạn nha.'
   wait: '%tag% &cHỏi chậm thôi nha. Thử lại sau &e%seconds% &cgiây.'
+  # câu khi hỏi ngoài phạm vi GenPvP hoặc hỏi về công nghệ của server / HelperAI
+  refuse: 'Cái này mình không hỗ trợ được nha, hỏi mình về cách chơi GenPvP nhé.'
+  # câu trả lời có các từ này bị thay bằng câu refuse (không bao giờ lộ công nghệ). Để trống = danh sách mặc định.
+  tech-words: [gemini, google, openai, chatgpt, gpt, claude, anthropic, llm, api, plugin, spigot, paper, bukkit,
+    source code, mã nguồn, mô hình ngôn ngữ, language model, machine learning, prompt, token, hosting, vps]
   busy: '%tag% &fMình đang bận chút. Thử lại sau &e%seconds% &fgiây hoặc hỏi admin nha.'
   player-cooldown-seconds: 6
   max-per-minute: 10

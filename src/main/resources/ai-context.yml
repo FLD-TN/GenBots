@@ -18,9 +18,10 @@ context: |
   - Server không có cờ bạc / casino.
 
 # Khi được hỏi "ai làm ra HelperAI", "bạn là ai"...
+# Chỉ ghi ngắn, KHÔNG ghi công nghệ (AI gì, plugin gì...): HelperAI không bao giờ nói về công nghệ của server.
 about: |
-  HelperAI là trợ lý AI do đội ngũ GenPvP làm ra để hướng dẫn người chơi, chạy bằng AI Gemini của Google.
-  HelperAI chỉ trả lời dựa trên thông tin server, có thể sai: việc quan trọng hãy hỏi admin.
+  HelperAI là trợ lý của server GenPvP, do đội ngũ GenPvP làm ra để hướng dẫn người chơi.
+  Có thể trả lời chưa đúng hết, việc quan trọng hãy hỏi admin.
 
 # Thông tin riêng của người hỏi (PlaceholderAPI). Chỉ gửi thông tin của chính người hỏi; dòng nào placeholder
 # không chạy được sẽ tự bỏ. Câu trả lời dùng các dòng này chỉ người hỏi thấy.
