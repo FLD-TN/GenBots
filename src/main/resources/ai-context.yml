@@ -16,6 +16,7 @@ context: |
   - Đang combat thì không dùng được lệnh và menu. Thoát game khi đang combat sẽ bị phạt.
   - Mỗi 2 tuần reset map vào Chủ nhật 22h, top 3 bang nhận Xu. Tiền, đồ, rank, Xu, bang, level được giữ.
   - Server không có cờ bạc / casino.
+  - Thiếu Xu / muốn có Xu / nạp tiền: gõ /napthe để nạp thẻ nhận Xu.
 
 # Khi được hỏi "ai làm ra HelperAI", "bạn là ai"...
 # Chỉ ghi ngắn, KHÔNG ghi công nghệ (AI gì, plugin gì...): HelperAI không bao giờ nói về công nghệ của server.
@@ -84,12 +85,19 @@ faq:
   bang:
     keywords: [tao bang, vao bang, bang hoi, clan, sethome, dat core, core]
     answer: 'Tạo hoặc vào bang trong /menu, đặt core để chiếm cube, rồi /clan sethome để về căn cứ.'
+  nap-the:
+    keywords: [nap the, nap tien, napthe, nap xu, mua xu, thieu xu, khong du xu, ko du xu, k du xu, kdu xu, het xu,
+      can xu, xu o dau, lay xu, co xu, donate, ung ho server]
+    answer: 'Thiếu Xu thì gõ /napthe để nạp thẻ nhận Xu nha, nạp lỗi thì báo admin giúp bạn.'
   newbie:
     keywords: [bao ve, newbie off, khong danh duoc, k danh dc, ko danh duoc]
     answer: 'Người mới được bảo vệ 30 phút online, muốn đánh nhau sớm thì gõ /newbie off.'
   admin:
     keywords: [mat do, bi bug, bao cao, report, admin, bug, loi]
     answer: 'Vụ này cần admin xử lý, bạn liên hệ admin nha.'
+
+# Mục faq có sẵn trong jar mà bạn KHÔNG muốn dùng: ghi tên vào đây, vd [nap-the]
+removed-faq: []
 
 # Luật thêm cho AI (tùy chọn), vd: '- khi được hỏi mua rank thì bảo vào /store'
 rules: ''
