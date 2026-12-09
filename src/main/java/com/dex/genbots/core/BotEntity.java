@@ -44,6 +44,16 @@ final class BotEntity extends ServerPlayer {
         super.doTick();
     }
 
+    /**
+     * Never pushed by other entities. A real player's push from the server is undone by its own client; a bot has
+     * none, so walking into it pushed it for real (owner 09/12: bots pushed out of the safe spawn into the PvP area).
+     * Knockback from hits is separate and still works.
+     */
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
     @Override
     public void travel(Vec3 input) {
         // vanilla's own call (aiStep) is skipped: the bot travels once per tick from its keys
