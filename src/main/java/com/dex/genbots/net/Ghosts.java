@@ -136,8 +136,10 @@ public final class Ghosts implements Listener {
             refreshNames();
         }
         // owner 09/12: the number wanted right away (start, reload), then they come and go slowly
-        if (fillAtOnce && !filled) {
+        if (!filled) {
             filled = true;
+            balanceRanks();
+            if (!fillAtOnce) return;
             int miss = target() - online.size();
             for (int i = 0; i < miss; i++) add(now);
             nextChangeIn = 60 + r.nextInt(60);
@@ -171,7 +173,7 @@ public final class Ghosts implements Listener {
             profile = new GameProfile(id, name, new PropertyMap(ImmutableMultimap.of("textures", p)));
         }
         long stay = (onlineMin + r.nextInt(onlineMax - onlineMin + 1)) * 60_000L;
-        String group = plugin.ranks().of(name, null);
+        String group = plugin.ranks().forGhost(groupCounts());
         Ghost g = new Ghost(id, name, profile, 18 + r.nextInt(90), now + stay, group, plugin.ranks().teamName(group, name));
         online.put(name.toLowerCase(Locale.ROOT), g);
         shown.put(name.toLowerCase(Locale.ROOT), tabText(g));
@@ -272,6 +274,49 @@ public final class Ghosts implements Listener {
             }
         }
         return (ps[0].isBlank() ? "" : ps[0] + " ") + (ps[1].isBlank() ? "&f" : ps[1]) + g.name();
+    }
+
+    /** Display-only players per rank now. */
+    public Map<String, Integer> groupCounts() {
+        Map<String, Integer> have = new java.util.HashMap<>();
+        for (Ghost g : online.values()) have.merge(g.group(), 1, Integer::sum);
+        return have;
+    }
+
+    /** ranks.ghosts changed (reload): too many of a rank become default, missing ones are given to "default" ghosts. */
+    private void balanceRanks() {
+        Map<String, Integer> want = plugin.ranks().enabled() ? plugin.ranks().ghostCounts() : Map.of();
+        Map<String, Integer> have = new java.util.HashMap<>();
+        List<Ghost> changed = new ArrayList<>();
+        for (Ghost g : new ArrayList<>(online.values())) {
+            if (g.group().equals("default")) continue;
+            int n = have.merge(g.group(), 1, Integer::sum);
+            if (n > want.getOrDefault(g.group(), 0)) {
+                have.merge(g.group(), -1, Integer::sum);
+                changed.add(regroup(g, "default"));
+            }
+        }
+        for (Ghost g : new ArrayList<>(online.values())) {
+            if (!g.group().equals("default")) continue;
+            String grp = plugin.ranks().forGhost(have);
+            if (grp.equals("default")) break;
+            have.merge(grp, 1, Integer::sum);
+            changed.add(regroup(g, grp));
+        }
+        if (changed.isEmpty()) return;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            for (Ghost g : changed) send(p, teamPacket(g, true));
+        }
+        refreshIn = 0;
+    }
+
+    /** The same ghost with another rank (old team removed for everyone). */
+    private Ghost regroup(Ghost g, String group) {
+        Packet<?> old = teamPacket(g, false);
+        for (Player p : Bukkit.getOnlinePlayers()) send(p, old);
+        Ghost n = new Ghost(g.uuid(), g.name(), g.profile(), g.ping(), g.leaveAt(), group, plugin.ranks().teamName(group, g.name()));
+        online.put(g.name().toLowerCase(Locale.ROOT), n);
+        return n;
     }
 
     /** Every minute: the tab text again (a player of the rank may be online now, a rank colour changed). */

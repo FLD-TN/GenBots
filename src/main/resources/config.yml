@@ -359,19 +359,18 @@ ghosts:
   join-message: ''
   quit-message: ''
 
-# Rank của BOT và người ảo (owner 08/12): có BOT có rank, đa số không, như người chơi. Rank cố định theo tên.
+# Rank của BOT và người ảo (owner 09/12): ghi đúng SỐ LƯỢNG mỗi rank, không ngẫu nhiên; ai không được chia = default.
 # BOT nhận rank tạm trong LuckPerms (không lưu, mất khi thoát), TAB / chat / nametag hiện như người chơi.
-# weights: nhóm LuckPerms -> tỉ lệ. Không đưa rank staff (owner, admin...) vào đây.
+# BOT rank thoát thì BOT khác nhận chỗ đó; giảm số / tắt thì rank thừa bị lấy lại (mỗi 20 giây và khi /gb reload).
+# Tên nhóm = tên nhóm LuckPerms. Không đưa rank staff (owner, admin...) vào đây. Kiểm tra: /gb ranks
 ranks:
   enabled: true
-  # BOT afk spawn (đồ VIP) luôn có rank
-  spawn-afk-ranked: true
-  weights:
-    default: 70
-    hero: 10
-    master: 7
-    legend: 5
-    champion: 4
-    zeus: 2
-    ultimate: 1
-    overlord: 1
+  # BOT afk spawn (đồ VIP) được chia rank trước
+  spawn-afk-first: true
+  # số BOT online mang mỗi rank
+  bots:
+    hero: 2
+    master: 1
+  # số người ảo mang mỗi rank
+  ghosts:
+    hero: 1
