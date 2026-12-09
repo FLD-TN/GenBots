@@ -41,6 +41,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     private com.dex.genbots.play.DropCleaner drops;
     private com.dex.genbots.net.LobbyCount lobby;
     private com.dex.genbots.net.Ghosts ghosts;
+    private final com.dex.genbots.names.Ranks ranks = new com.dex.genbots.names.Ranks(this);
 
     @Override
     public void onEnable() {
@@ -110,6 +111,7 @@ public final class GenBotsPlugin extends JavaPlugin {
     public void reload() {
         Cfg config = Cfg.load(this, "config.yml");
         gear.load(config);
+        ranks.load(config);
         if (clans != null) clans.load(config);
         if (activities != null) activities.load(config);
         if (chatGames != null) chatGames.load(config);
@@ -193,6 +195,10 @@ public final class GenBotsPlugin extends JavaPlugin {
 
     public com.dex.genbots.net.LobbyCount lobby() {
         return lobby;
+    }
+
+    public com.dex.genbots.names.Ranks ranks() {
+        return ranks;
     }
 
     public com.dex.genbots.net.Ghosts ghosts() {

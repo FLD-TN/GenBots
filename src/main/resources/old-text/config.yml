@@ -18,3 +18,5 @@ worlds.Outpost2.behaviour.farm: 60
 worlds.Outpost2.behaviour.afk: 10
 # 09/12/2026: Generators trong túi BOT cao nhất là Ocean (trước: Jungle).
 gear.bag.max-generator: jungle
+# 09/12/2026: tên người ảo trong tab tự giống người chơi cùng rank.
+ghosts.tab-name: '&f%name%'

@@ -272,6 +272,8 @@ public final class BotManager {
             bot.brain(new Brain(plugin, bot));
             bot.sessionEnd(System.currentTimeMillis() + cfg.sessionMinutes.roll(r) * 60_000L);
             plugin.chat().trigger(bot, "join");
+            // owner 08/12: some bots have a rank (LuckPerms, fixed per name), shown by TAB / chat like a player's
+            plugin.ranks().apply(p, bot.role());
             // owner 08/12: the kit a player has, rarely better gear, and a random bag
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 Bot b = bots.get(id);

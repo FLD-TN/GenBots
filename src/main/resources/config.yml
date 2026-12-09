@@ -347,8 +347,31 @@ ghosts:
   online-minutes: [30, 180]
   # tối đa bao nhiêu người vào / ra mỗi lần thay đổi (khoảng 1-2 phút một lần)
   max-change-per-minute: 1
-  # tên hiện trong tab (%name%); nên giống tên người chơi rank mặc định trong TAB
-  tab-name: '&f%name%'
+  # Vào đủ số lượng ngay khi bật / reload (không đợi vào dần); sau đó vẫn vào / ra dần
+  fill-at-once: true
+  # Tên trong tab: auto = giống hệt người chơi cùng rank (auto-format qua PlaceholderAPI trên 1 người cùng rank đang
+  # online, thay tên); không có ai cùng rank thì prefix LuckPerms + màu suffix + tên.
+  # Hoặc tự ghi: '%prefix% &f%name%' (%prefix% / %suffix% của nhóm LuckPerms).
+  # Người ảo được xếp trong tab đúng chỗ rank của mình (theo scoreboard-teams.sorting-types của TAB).
+  tab-name: auto
+  auto-format: '%luckperms_prefix% %gencolor_tab%'
   # thông báo vào / ra trong chat (%player%), trống = không báo
   join-message: ''
   quit-message: ''
+
+# Rank của BOT và người ảo (owner 08/12): có BOT có rank, đa số không, như người chơi. Rank cố định theo tên.
+# BOT nhận rank tạm trong LuckPerms (không lưu, mất khi thoát), TAB / chat / nametag hiện như người chơi.
+# weights: nhóm LuckPerms -> tỉ lệ. Không đưa rank staff (owner, admin...) vào đây.
+ranks:
+  enabled: true
+  # BOT afk spawn (đồ VIP) luôn có rank
+  spawn-afk-ranked: true
+  weights:
+    default: 70
+    hero: 10
+    master: 7
+    legend: 5
+    champion: 4
+    zeus: 2
+    ultimate: 1
+    overlord: 1

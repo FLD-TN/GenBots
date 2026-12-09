@@ -2,6 +2,7 @@ package com.dex.genbots.net;
 
 import com.dex.genbots.GenBotsPlugin;
 import com.dex.genbots.names.NamePool;
+import com.dex.genbots.names.Ranks;
 import com.dex.genbots.names.Skins;
 import com.dex.gencore.config.Cfg;
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
@@ -42,7 +43,7 @@ import org.bukkit.event.player.PlayerLoginEvent;
  */
 public final class Ghosts implements Listener {
 
-    public record Ghost(UUID uuid, String name, GameProfile profile, int ping, long leaveAt) {
+    public record Ghost(UUID uuid, String name, GameProfile profile, int ping, long leaveAt, String group, String team) {
     }
 
     private final GenBotsPlugin plugin;
@@ -56,7 +57,13 @@ public final class Ghosts implements Listener {
     private int onlineMin = 30;
     private int onlineMax = 180;
     private int maxStep = 1;
-    private String tabName = "&f%name%";
+    private String tabName = "auto";
+    private String autoFormat = "%luckperms_prefix% %gencolor_tab%";
+    private boolean fillAtOnce = true;
+    private boolean filled;
+    /** Tab text of each ghost, refreshed now and then (the rank look of a player of the same group). */
+    private final Map<String, String> shown = new java.util.HashMap<>();
+    private int refreshIn = 60;
     private String joinMessage = "";
     private String quitMessage = "";
     private int nextChangeIn;
@@ -81,7 +88,11 @@ public final class Ghosts implements Listener {
             // keeps the last
         }
         maxStep = Math.max(1, c.integer("ghosts.max-change-per-minute", 1));
-        tabName = c.str("ghosts.tab-name", "&f%name%");
+        tabName = c.str("ghosts.tab-name", "auto");
+        autoFormat = c.str("ghosts.auto-format", "%luckperms_prefix% %gencolor_tab%");
+        fillAtOnce = c.bool("ghosts.fill-at-once", true);
+        filled = false;
+        refreshIn = 3;
         joinMessage = c.str("ghosts.join-message", "");
         quitMessage = c.str("ghosts.quit-message", "");
         if (!enabled) clearAll(false);
@@ -120,6 +131,18 @@ public final class Ghosts implements Listener {
                 left++;
             }
         }
+        if (--refreshIn <= 0) {
+            refreshIn = 60;
+            refreshNames();
+        }
+        // owner 09/12: the number wanted right away (start, reload), then they come and go slowly
+        if (fillAtOnce && !filled) {
+            filled = true;
+            int miss = target() - online.size();
+            for (int i = 0; i < miss; i++) add(now);
+            nextChangeIn = 60 + r.nextInt(60);
+            return;
+        }
         if (--nextChangeIn > 0) return;
         nextChangeIn = 20 + r.nextInt(50);
         int want = target();
@@ -148,18 +171,29 @@ public final class Ghosts implements Listener {
             profile = new GameProfile(id, name, new PropertyMap(ImmutableMultimap.of("textures", p)));
         }
         long stay = (onlineMin + r.nextInt(onlineMax - onlineMin + 1)) * 60_000L;
-        Ghost g = new Ghost(id, name, profile, 18 + r.nextInt(90), now + stay);
+        String group = plugin.ranks().of(name, null);
+        Ghost g = new Ghost(id, name, profile, 18 + r.nextInt(90), now + stay, group, plugin.ranks().teamName(group, name));
         online.put(name.toLowerCase(Locale.ROOT), g);
+        shown.put(name.toLowerCase(Locale.ROOT), tabText(g));
         Packet<?> pk = addPacket(List.of(g));
-        for (Player p : Bukkit.getOnlinePlayers()) send(p, pk);
+        Packet<?> team = teamPacket(g, true);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            send(p, pk);
+            send(p, team);
+        }
         say(joinMessage, name);
     }
 
     private void remove(Ghost g, boolean message) {
         if (online.remove(g.name().toLowerCase(Locale.ROOT)) == null) return;
         lastLeft.put(g.name().toLowerCase(Locale.ROOT), System.currentTimeMillis());
+        shown.remove(g.name().toLowerCase(Locale.ROOT));
         Packet<?> pk = new ClientboundPlayerInfoRemovePacket(List.of(g.uuid()));
-        for (Player p : Bukkit.getOnlinePlayers()) send(p, pk);
+        Packet<?> team = teamPacket(g, false);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            send(p, pk);
+            send(p, team);
+        }
         if (message) say(quitMessage, g.name());
     }
 
@@ -190,8 +224,8 @@ public final class Ghosts implements Listener {
     private Packet<?> addPacket(List<Ghost> gs) {
         List<ClientboundPlayerInfoUpdatePacket.Entry> entries = new ArrayList<>();
         for (Ghost g : gs) {
-            Component display = tabName.isBlank() ? null : io.papermc.paper.adventure.PaperAdventure.asVanilla(
-                    LegacyComponentSerializer.legacyAmpersand().deserialize(tabName.replace("%name%", g.name())));
+            String text = shown.getOrDefault(g.name().toLowerCase(Locale.ROOT), g.name());
+            Component display = io.papermc.paper.adventure.PaperAdventure.asVanilla(legacy(text));
             entries.add(new ClientboundPlayerInfoUpdatePacket.Entry(g.uuid(), g.profile(), true, g.ping(), GameType.SURVIVAL,
                     display, true, 0, null));
         }
@@ -199,6 +233,80 @@ public final class Ghosts implements Listener {
                 ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LISTED, ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LATENCY,
                 ClientboundPlayerInfoUpdatePacket.Action.UPDATE_GAME_MODE,
                 ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME), entries);
+    }
+
+    /** The ghost in a scoreboard team named like TAB names a player of its rank: sorted with that rank. */
+    private static Packet<?> teamPacket(Ghost g, boolean add) {
+        net.minecraft.world.scores.PlayerTeam t = new net.minecraft.world.scores.PlayerTeam(
+                new net.minecraft.world.scores.Scoreboard(), g.team());
+        t.getPlayers().add(g.name());
+        return add ? net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(t, true)
+                : net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket.createRemovePacket(t);
+    }
+
+    /**
+     * The tab text: "auto" = what a player of the same rank shows (auto-format through PlaceholderAPI on a player of
+     * that group, their name swapped for the ghost's), else the LuckPerms prefix + suffix colour + name; or the
+     * tab-name of the config (%name%, %prefix%, %suffix%).
+     */
+    private String tabText(Ghost g) {
+        String[] ps = Ranks.prefixSuffix(g.group());
+        if (!tabName.equalsIgnoreCase("auto")) {
+            return tabName.replace("%prefix%", ps[0]).replace("%suffix%", ps[1]).replace("%name%", g.name());
+        }
+        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            Player sample = null;
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (!g.group().equals(Ranks.groupOf(p.getUniqueId()))) continue;
+                sample = p;
+                if (com.dex.genbots.GenBotsApi.isBot(p)) break;
+            }
+            if (sample != null) {
+                try {
+                    String text = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(sample, autoFormat);
+                    int at = text.lastIndexOf(sample.getName());
+                    if (at >= 0) return text.substring(0, at) + g.name() + text.substring(at + sample.getName().length());
+                } catch (Throwable ignored) {
+                    // below
+                }
+            }
+        }
+        return (ps[0].isBlank() ? "" : ps[0] + " ") + (ps[1].isBlank() ? "&f" : ps[1]) + g.name();
+    }
+
+    /** Every minute: the tab text again (a player of the rank may be online now, a rank colour changed). */
+    private void refreshNames() {
+        if (online.isEmpty()) return;
+        List<ClientboundPlayerInfoUpdatePacket.Entry> changed = new ArrayList<>();
+        for (Ghost g : online.values()) {
+            String now = tabText(g);
+            String key = g.name().toLowerCase(Locale.ROOT);
+            if (now.equals(shown.get(key))) continue;
+            shown.put(key, now);
+            changed.add(new ClientboundPlayerInfoUpdatePacket.Entry(g.uuid(), g.profile(), true, g.ping(), GameType.SURVIVAL,
+                    io.papermc.paper.adventure.PaperAdventure.asVanilla(legacy(now)), true, 0, null));
+        }
+        if (changed.isEmpty()) return;
+        Packet<?> pk = new ClientboundPlayerInfoUpdatePacket(EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME), changed);
+        for (Player p : Bukkit.getOnlinePlayers()) send(p, pk);
+    }
+
+    private static final java.util.regex.Pattern HEX = java.util.regex.Pattern.compile("&#([0-9a-fA-F]{6})");
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder().character('&')
+            .hexColors().useUnusualXRepeatedCharacterHexFormat().build();
+
+    /** Legacy text with &, section signs, &#rrggbb or &x&r&r... colours. */
+    static net.kyori.adventure.text.Component legacy(String text) {
+        String t = text.replace('\u00a7', '&');
+        java.util.regex.Matcher m = HEX.matcher(t);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            StringBuilder x = new StringBuilder("&x");
+            for (char c : m.group(1).toCharArray()) x.append('&').append(c);
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(x.toString()));
+        }
+        m.appendTail(sb);
+        return LEGACY.deserialize(sb.toString());
     }
 
     private static void send(Player p, Packet<?> pk) {
@@ -230,7 +338,9 @@ public final class Ghosts implements Listener {
         Player p = e.getPlayer();
         if (online.isEmpty() || com.dex.genbots.GenBotsApi.isBot(p)) return;
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (p.isOnline() && !online.isEmpty()) send(p, addPacket(list()));
+            if (!p.isOnline() || online.isEmpty()) return;
+            send(p, addPacket(list()));
+            for (Ghost g : list()) send(p, teamPacket(g, true));
         }, 10L);
     }
 
